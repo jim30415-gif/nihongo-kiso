@@ -235,6 +235,8 @@ export interface AdaptiveQuestion {
   promptType: 'text' | 'audio' | 'reading_snippet';
   promptRuby: string;
   promptPlain: string;
+  questionAudioJp?: string; // Guaranteed Japanese-only audio for the question (omit if prompt is Chinese/cloze)
+  answerAudioJp?: string; // Guaranteed Japanese-only audio for the correct answer / complete sentence
   promptSubZh?: string;
   contextSnippet?: string;
   audioTurns?: ListeningTurn[];
@@ -294,6 +296,7 @@ export interface UserSettings {
   showFurigana: boolean;
   showTranslation: boolean;
   speechRate: number; // 0.75 | 1.0 | 1.15
+  ttsMode: 'auto' | 'cloud_ja' | 'browser_ja';
   theme: 'system' | 'light' | 'dark';
   geminiApiKey: string;
   voicevoxUrl: string; // optional e.g. http://127.0.0.1:50021

@@ -48,7 +48,7 @@ const ALL_ADJ_FORMS: AdjFormKey[] = [
 ];
 
 export const StudyLibraryView: React.FC = () => {
-  const { state, launchPractice } = useApp();
+  const { state, launchPractice, pushToast } = useApp();
   const [category, setCategory] = useState<StudyCategory>('vocab');
   const [levelFilter, setLevelFilter] = useState<JlptLevel | 'ALL'>('ALL');
   const [search, setSearch] = useState('');
@@ -131,7 +131,9 @@ export const StudyLibraryView: React.FC = () => {
     await playListeningDialogue(ex.turns, {
       rate: state.settings.speechRate,
       voicevoxUrl: state.settings.voicevoxUrl,
+      ttsMode: state.settings.ttsMode,
       onTurnChange: setActiveTurnIdx,
+      onError: (msg) => pushToast(msg, 'warning'),
       onComplete: () => {
         setActiveListeningId(null);
         setActiveTurnIdx(-1);
@@ -244,7 +246,7 @@ export const StudyLibraryView: React.FC = () => {
                     <RubyText text={v.ruby} />
                   </div>
                 </div>
-                <AudioButton text={v.word} label="唸單字" />
+                <AudioButton text={v.reading} label="唸單字" />
               </div>
 
               {state.settings.showTranslation && (
@@ -392,7 +394,7 @@ export const StudyLibraryView: React.FC = () => {
                   {selectedVerb.exceptionNote ? ` ｜ ⚠️ ${selectedVerb.exceptionNote}` : ''}
                 </div>
               </div>
-              <AudioButton text={selectedVerb.dictionary} label="原形發音" />
+              <AudioButton text={selectedVerb.reading} label="原形發音" />
             </div>
           </div>
 
@@ -425,7 +427,7 @@ export const StudyLibraryView: React.FC = () => {
                       </td>
                       <td style={{ fontSize: 13.5 }}>{res.ruleZh}</td>
                       <td>
-                        <AudioButton text={res.answer} label="聽" />
+                        <AudioButton text={res.reading} label="聽" />
                       </td>
                     </tr>
                   );
@@ -483,7 +485,7 @@ export const StudyLibraryView: React.FC = () => {
                   類型：<strong>{selectedAdj.adjType === 'i_adj' ? 'い形容詞' : 'な形容詞'}</strong>
                 </div>
               </div>
-              <AudioButton text={selectedAdj.dictionary} label="原形發音" />
+              <AudioButton text={selectedAdj.reading} label="原形發音" />
             </div>
             {selectedAdj.trapNote && <div className="pitfall-note">{selectedAdj.trapNote}</div>}
           </div>
@@ -517,7 +519,7 @@ export const StudyLibraryView: React.FC = () => {
                       </td>
                       <td style={{ fontSize: 13.5 }}>{res.ruleZh}</td>
                       <td>
-                        <AudioButton text={res.answer.replace('＋名詞', '')} label="聽" />
+                        <AudioButton text={res.reading.replace('＋めいし', '')} label="聽" />
                       </td>
                     </tr>
                   );

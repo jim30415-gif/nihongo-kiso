@@ -25,7 +25,7 @@ import { FoundationBanner } from './FoundationBanner';
 import { RubyText } from './RubyText';
 
 export const PracticeView: React.FC = () => {
-  const { state, catalog, practiceConfig, recordQuizAnswer, updateSettings } = useApp();
+  const { state, catalog, practiceConfig, recordQuizAnswer, updateSettings, pushToast } = useApp();
 
   const [filterLevel, setFilterLevel] = useState<JlptLevel | 'auto'>(practiceConfig.level ?? 'auto');
   const [filterCategory, setFilterCategory] = useState<StudyCategory | 'all'>(
@@ -145,7 +145,9 @@ export const PracticeView: React.FC = () => {
     await playListeningDialogue(current.question.audioTurns, {
       rate: state.settings.speechRate,
       voicevoxUrl: state.settings.voicevoxUrl,
+      ttsMode: state.settings.ttsMode,
       onTurnChange: setPlayingTurn,
+      onError: (msg) => pushToast(msg, 'warning'),
       onComplete: () => setPlayingTurn(-1),
     });
   };
@@ -341,8 +343,8 @@ export const PracticeView: React.FC = () => {
               <div className="quiz-prompt-jp">
                 <RubyText text={current.question.promptRuby} />
               </div>
-              {current.question.promptType === 'text' && (
-                <AudioButton text={current.question.promptPlain} label="聽發音" />
+              {current.question.promptType === 'text' && current.question.questionAudioJp && (
+                <AudioButton text={current.question.questionAudioJp} label="聽日語發音" />
               )}
             </div>
             {current.question.promptSubZh && state.settings.showTranslation && (
@@ -408,14 +410,9 @@ export const PracticeView: React.FC = () => {
                     </>
                   )}
                 </div>
-                <AudioButton
-                  text={
-                    current.question.category === 'verb_conj' || current.question.category === 'adj_conj'
-                      ? current.question.promptPlain
-                      : current.question.options[current.question.answerIndex].label
-                  }
-                  label="聽正解發音"
-                />
+                {current.question.answerAudioJp && (
+                  <AudioButton text={current.question.answerAudioJp} label="聽日語正解" />
+                )}
               </div>
 
               <p style={{ fontSize: 14.5, lineHeight: 1.65 }}>{current.question.explanationZh}</p>

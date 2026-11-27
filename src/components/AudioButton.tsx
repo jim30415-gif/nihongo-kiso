@@ -16,7 +16,7 @@ export const AudioButton: React.FC<AudioButtonProps> = ({
   rateOverride,
   profile = 'neutral',
 }) => {
-  const { state } = useApp();
+  const { state, pushToast } = useApp();
   const [playing, setPlaying] = useState(false);
 
   const handleToggle = async () => {
@@ -26,13 +26,17 @@ export const AudioButton: React.FC<AudioButtonProps> = ({
       return;
     }
     setPlaying(true);
-    await speakJapanese(text, {
+    const res = await speakJapanese(text, {
       rate: rateOverride ?? state.settings.speechRate,
       profile,
       voicevoxUrl: state.settings.voicevoxUrl,
+      ttsMode: state.settings.ttsMode,
       onEnd: () => setPlaying(false),
     });
     setPlaying(false);
+    if (!res.ok && res.errorZh) {
+      pushToast(res.errorZh, 'warning');
+    }
   };
 
   return (

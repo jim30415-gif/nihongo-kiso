@@ -29,7 +29,7 @@ export const BUILTIN_GRAMMAR: GrammarPoint[] = [
     ],
     quiz: {
       promptRuby: '「我認識那位老師。」請問哪一句最自然？',
-      promptPlain: '我認識那位老師。',
+      promptPlain: 'あの先生を知っています。',
       promptZh: '提示：「知る」表瞬間得知，狀態持續要用 て形＋います',
       options: [
         'あの先生を知ります。',

@@ -66,6 +66,9 @@ function buildVocabQuestion(word: VocabItem, pool: VocabItem[]): AdaptiveQuestio
       promptType: 'text',
       promptRuby: `請問「${word.word}」的正確假名讀音是？`,
       promptPlain: word.word,
+      // Do not give away the reading before answering! Play Japanese reading + example after answering.
+      questionAudioJp: undefined,
+      answerAudioJp: `${word.reading}。${word.examplePlain}`,
       promptSubZh: `詞性：${word.pos} ｜ 中文意思：${word.meaningZh}`,
       options: options.map((o) => ({ label: o.label })),
       answerIndex,
@@ -89,6 +92,9 @@ function buildVocabQuestion(word: VocabItem, pool: VocabItem[]): AdaptiveQuestio
     promptType: 'text',
     promptRuby: `${word.ruby}`,
     promptPlain: word.word,
+    // Always speak Japanese kana reading (never Chinese meaning!)
+    questionAudioJp: word.reading,
+    answerAudioJp: `${word.reading}。${word.examplePlain}`,
     promptSubZh: `詞性：${word.pos} ｜ 例句：${word.examplePlain}`,
     options,
     answerIndex,
@@ -148,6 +154,9 @@ export function buildUnifiedCatalog(customCards: CustomCard[]): TrackableCatalog
         promptType: 'text',
         promptRuby: g.quiz.promptRuby,
         promptPlain: g.quiz.promptPlain,
+        // Don't spoil cloze answer before answering; play full Japanese sentence after answering
+        questionAudioJp: undefined,
+        answerAudioJp: g.quiz.promptPlain,
         promptSubZh: g.quiz.promptZh,
         options: g.quiz.options.map((label) => ({ label })),
         answerIndex: g.quiz.answerIndex,
@@ -184,6 +193,7 @@ export function buildUnifiedCatalog(customCards: CustomCard[]): TrackableCatalog
   // 5. Reading Comprehension
   BUILTIN_READINGS.forEach((r) => {
     const q = r.questions[0];
+    const passageJp = r.sentences.map((s) => s.jpPlain).join(' ');
     items.push({
       id: r.id,
       level: r.level,
@@ -199,7 +209,9 @@ export function buildUnifiedCatalog(customCards: CustomCard[]): TrackableCatalog
         promptType: 'reading_snippet',
         contextSnippet: r.sentences.map((s) => s.jpRuby).join('\n'),
         promptRuby: q.questionRuby,
-        promptPlain: r.sentences.map((s) => s.jpPlain).join(' '),
+        promptPlain: passageJp,
+        questionAudioJp: passageJp,
+        answerAudioJp: q.options[q.answerIndex],
         promptSubZh: q.questionZh,
         options: q.options.map((label) => ({ label })),
         answerIndex: q.answerIndex,
@@ -226,6 +238,8 @@ export function buildUnifiedCatalog(customCards: CustomCard[]): TrackableCatalog
         promptType: 'audio',
         promptRuby: l.questionJpRuby,
         promptPlain: l.questionJpPlain,
+        questionAudioJp: l.questionJpPlain,
+        answerAudioJp: l.options[l.answerIndex].jpPlain,
         promptSubZh: `${l.situationZh} ｜ 問題：${l.questionZh}`,
         audioTurns: l.turns,
         options: l.options.map((o) => ({ label: o.jpPlain, subZh: o.zh })),

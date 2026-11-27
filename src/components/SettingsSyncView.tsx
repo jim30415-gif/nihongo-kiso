@@ -218,6 +218,24 @@ export const SettingsSyncView: React.FC = () => {
           </div>
 
           <div className="field-group">
+            <label htmlFor="set-tts-mode" className="field-label">
+              日語發音引擎（強制純日語，絕不誤用中文語音）
+            </label>
+            <select
+              id="set-tts-mode"
+              className="select-input"
+              value={state.settings.ttsMode}
+              onChange={(e) =>
+                updateSettings({ ttsMode: e.target.value as 'auto' | 'cloud_ja' | 'browser_ja' })
+              }
+            >
+              <option value="auto">自動（優先雲端標準日語 MP3，離線切裝置日語語音）</option>
+              <option value="cloud_ja">強制雲端標準日語（最適合沒裝日文語音包的 Windows／手機）</option>
+              <option value="browser_ja">僅使用瀏覽器內建日語（ja-JP）語音</option>
+            </select>
+          </div>
+
+          <div className="field-group">
             <label htmlFor="set-theme" className="field-label">
               介面外觀主題
             </label>

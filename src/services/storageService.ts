@@ -10,6 +10,7 @@ export function getDefaultSettings(): UserSettings {
     showFurigana: true,
     showTranslation: true,
     speechRate: 1.0,
+    ttsMode: 'auto',
     theme: 'system',
     geminiApiKey: (import.meta.env.VITE_GEMINI_API_KEY as string | undefined) ?? '',
     voicevoxUrl: '',

@@ -1,7 +1,18 @@
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+import ttsHandler from './api/tts.ts';
 
-// https://vite.dev/config/
+function devTtsPlugin(): Plugin {
+  return {
+    name: 'dev-japanese-tts-proxy',
+    configureServer(server) {
+      server.middlewares.use('/api/tts', (req, res) => {
+        void ttsHandler(req, res);
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
-})
+  plugins: [react(), devTtsPlugin()],
+});

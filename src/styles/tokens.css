@@ -1,0 +1,226 @@
+/* ==========================================================================
+   礎・日本語 (KISO) — Washi & Sumi Design System Tokens + Mobile-Native Floor
+   ========================================================================== */
+
+:root {
+  /* Washi Paper & Sumi Ink Palette (Light) */
+  --bg-canvas: #f7f4ee;
+  --bg-canvas-subtle: #efeae0;
+  --bg-surface: #fffdf9;
+  --bg-surface-hover: #faf6ee;
+  --bg-surface-active: #f2ece1;
+  --bg-inset: #f3eee4;
+
+  --ink-primary: #1d1b18;
+  --ink-secondary: #5a544c;
+  --ink-tertiary: #7d766d;
+  --ink-inverse: #fffdf9;
+
+  --border: rgba(34, 29, 22, 0.11);
+  --border-strong: rgba(34, 29, 22, 0.22);
+
+  /* Traditional Japanese Accents */
+  --indigo: #234b6e;
+  --indigo-hover: #1b3b58;
+  --indigo-soft: rgba(35, 75, 110, 0.1);
+
+  --solid: #2b6b52;
+  --solid-soft: rgba(43, 107, 82, 0.12);
+
+  --rusty: #b46e1c;
+  --rusty-soft: rgba(180, 110, 28, 0.13);
+
+  --cracked: #b83a2d;
+  --cracked-soft: rgba(184, 58, 45, 0.12);
+
+  --unseen: #7e776e;
+  --unseen-soft: rgba(126, 119, 110, 0.11);
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(29, 27, 24, 0.05), 0 1px 1px rgba(29, 27, 24, 0.03);
+  --shadow-md: 0 6px 20px rgba(29, 27, 24, 0.06), 0 1px 3px rgba(29, 27, 24, 0.04);
+  --shadow-toast: 0 10px 28px rgba(29, 27, 24, 0.14);
+
+  /* Typography */
+  --font-sans: 'Noto Sans TC', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-jp: 'Noto Sans JP', 'Noto Sans TC', sans-serif;
+  --font-serif: 'Shippori Mincho', 'Noto Serif JP', 'Noto Serif TC', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Motion Curves (Emil Kowalski custom curves) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Layout */
+  --rail-width: 228px;
+  --bottom-bar-height: 64px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg-canvas: #161513;
+    --bg-canvas-subtle: #1e1c19;
+    --bg-surface: #211f1b;
+    --bg-surface-hover: #292621;
+    --bg-surface-active: #312d27;
+    --bg-inset: #191815;
+
+    --ink-primary: #f2ede4;
+    --ink-secondary: #b9b1a5;
+    --ink-tertiary: #8d8579;
+    --ink-inverse: #161513;
+
+    --border: rgba(242, 237, 228, 0.11);
+    --border-strong: rgba(242, 237, 228, 0.22);
+
+    --indigo: #72a9db;
+    --indigo-hover: #8bbbe5;
+    --indigo-soft: rgba(114, 169, 219, 0.16);
+
+    --solid: #58b48e;
+    --solid-soft: rgba(88, 180, 142, 0.16);
+
+    --rusty: #e2a44c;
+    --rusty-soft: rgba(226, 164, 76, 0.16);
+
+    --cracked: #e36f62;
+    --cracked-soft: rgba(227, 111, 98, 0.17);
+
+    --unseen: #948c80;
+    --unseen-soft: rgba(148, 140, 128, 0.14);
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34);
+    --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg-canvas: #161513;
+  --bg-canvas-subtle: #1e1c19;
+  --bg-surface: #211f1b;
+  --bg-surface-hover: #292621;
+  --bg-surface-active: #312d27;
+  --bg-inset: #191815;
+
+  --ink-primary: #f2ede4;
+  --ink-secondary: #b9b1a5;
+  --ink-tertiary: #8d8579;
+  --ink-inverse: #161513;
+
+  --border: rgba(242, 237, 228, 0.11);
+  --border-strong: rgba(242, 237, 228, 0.22);
+
+  --indigo: #72a9db;
+  --indigo-hover: #8bbbe5;
+  --indigo-soft: rgba(114, 169, 219, 0.16);
+
+  --solid: #58b48e;
+  --solid-soft: rgba(88, 180, 142, 0.16);
+
+  --rusty: #e2a44c;
+  --rusty-soft: rgba(226, 164, 76, 0.16);
+
+  --cracked: #e36f62;
+  --cracked-soft: rgba(227, 111, 98, 0.17);
+
+  --unseen: #948c80;
+  --unseen-soft: rgba(148, 140, 128, 0.14);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+/* ==========================================================================
+   Reset & Mobile-Native Baseline
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+  font-family: var(--font-sans);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  overscroll-behavior: none;
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(rgba(128, 114, 92, 0.055) 1px, transparent 0);
+  background-size: 22px 22px;
+  color: var(--ink-primary);
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Never zoom into inputs on iOS Safari */
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--ink-primary);
+}
+
+button,
+a,
+[role='button'] {
+  touch-action: manipulation;
+  font-family: inherit;
+}
+
+button,
+[role='button'],
+.chip,
+.tab-btn {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+ruby {
+  font-family: var(--font-jp);
+  ruby-position: over;
+}
+
+rt {
+  font-size: 0.56em;
+  color: var(--ink-secondary);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

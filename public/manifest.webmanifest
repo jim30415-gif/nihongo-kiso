@@ -1,0 +1,20 @@
+{
+  "name": "礎・日本語 KISO — N5～N1 地基鞏固日語學習",
+  "short_name": "礎日語 KISO",
+  "description": "繁體中文對照日語學習 PWA：N5～N1 單字、文法、動詞與形容詞變化、助詞、句型、閱讀、聽力、地基鎖定複習與日常口語場合翻譯。",
+  "lang": "zh-Hant",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F7F4EE",
+  "theme_color": "#F7F4EE",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

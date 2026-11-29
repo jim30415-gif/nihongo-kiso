@@ -359,10 +359,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       foundationLock: {
         ...DEFAULT_FOUNDATION_LOCK,
         requiredStreak: prev.settings.requiredLockStreak,
+        postUnlockTargetQuota: 3,
       },
     }));
-    pushToast('已手動解除地基鎖定，回到主線進度。', 'info');
-  }, [pushToast]);
+    setPracticeConfig({
+      level: 'auto',
+      category: 'all',
+      nonce: Date.now(),
+    });
+    pushToast(`已手動解除地基鎖定，回到 ${state.settings.targetLevel} 主線進度。`, 'info');
+  }, [pushToast, state.settings.targetLevel]);
 
   return (
     <AppContext.Provider

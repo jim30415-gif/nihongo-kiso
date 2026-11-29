@@ -21,6 +21,7 @@ export const DEFAULT_FOUNDATION_LOCK: FoundationLockState = {
   requiredStreak: 4,
   lockedAt: null,
   recentHistory: [],
+  postUnlockTargetQuota: 0,
 };
 
 /**
@@ -246,6 +247,7 @@ export function evaluateAnswerWithFoundationLock(params: {
           nextLock: {
             ...DEFAULT_FOUNDATION_LOCK,
             requiredStreak,
+            postUnlockTargetQuota: 3,
           },
           event: 'lock_unlocked',
           bannerMessageZh: `地基補救完成！你已連續答對 ${updatedStreak} 題 ${currentLock.lockedLevel} 基礎題，正式解鎖回到 ${targetLevel} 進度！`,
@@ -280,6 +282,7 @@ export function evaluateAnswerWithFoundationLock(params: {
           currentStreak: 0,
           requiredStreak,
           recentHistory: history,
+          postUnlockTargetQuota: 0,
         },
         event: deeper ? 'lock_deepened' : 'lock_streak_reset',
         bannerMessageZh: deeper
@@ -303,16 +306,21 @@ export function evaluateAnswerWithFoundationLock(params: {
         requiredStreak,
         lockedAt: nowIso,
         recentHistory: ['wrong'],
+        postUnlockTargetQuota: 0,
       },
       event: 'lock_triggered',
       bannerMessageZh: `觸發地基保護！因 ${item.level} 基礎題（${item.titleLabel}）答錯，接下來將暫時鎖定 ${item.level} 同難度補強，連續答對 ${requiredStreak} 題後自動回到 ${targetLevel}！`,
     };
   }
 
+  const prevQuota = currentLock.postUnlockTargetQuota ?? 0;
+  const nextQuota =
+    item.level === targetLevel && prevQuota > 0 ? Math.max(0, prevQuota - 1) : prevQuota;
+
   if (isCorrect) {
     return {
       nextItemProgress,
-      nextLock: { ...currentLock, requiredStreak },
+      nextLock: { ...currentLock, requiredStreak, postUnlockTargetQuota: nextQuota },
       event: 'normal_correct',
       bannerMessageZh: '答對了！這項知識的記憶穩定度已提升。',
     };
@@ -320,7 +328,7 @@ export function evaluateAnswerWithFoundationLock(params: {
 
   return {
     nextItemProgress,
-    nextLock: { ...currentLock, requiredStreak },
+    nextLock: { ...currentLock, requiredStreak, postUnlockTargetQuota: nextQuota },
     event: 'normal_wrong',
     bannerMessageZh: '已標記為待加強破口，系統會在近期安排回顧複習。',
   };
@@ -334,6 +342,7 @@ export interface QuestionPickOptions {
   filterLevel?: JlptLevel | 'auto';
   filterCategory?: StudyCategory | 'all';
   excludeItemIds?: string[];
+  lastQuestionLevel?: JlptLevel | null;
   /** Force smart mode to obey Foundation Lock strictly */
   respectLock?: boolean;
 }
@@ -341,10 +350,12 @@ export interface QuestionPickOptions {
 /**
  * Selects the next optimal question:
  * 1. If Foundation Lock is active (and respectLock !== false):
- *    STRICTLY serves low-difficulty items (level <= lockedLevel), prioritizing
- *    same category & cracked/rusty items at lockedLevel so the user rebuilds that exact layer!
- * 2. Otherwise:
- *    Prioritizes cracked -> rusty/due -> occasional lower-level foundation check -> targetLevel progression.
+ *    STRICTLY serves low-difficulty items (level <= lockedLevel) until consecutive streak completes.
+ * 2. Right after unlocking (postUnlockTargetQuota > 0):
+ *    GUARANTEES consecutive targetLevel (e.g. N3) questions so the learner visibly returns to their main track!
+ * 3. Normal Auto Mode:
+ *    Primary track (~72%+) is targetLevel; occasional lower-level foundation check-ins (~28%)
+ *    are interleaved cleanly (never two lower-level check-ins in a row unless lock triggers).
  */
 export function pickNextAdaptiveQuestion(opts: QuestionPickOptions): {
   question: AdaptiveQuestion;
@@ -358,26 +369,76 @@ export function pickNextAdaptiveQuestion(opts: QuestionPickOptions): {
     filterLevel = 'auto',
     filterCategory = 'all',
     excludeItemIds = [],
+    lastQuestionLevel = null,
     respectLock = true,
   } = opts;
 
   const recentSet = new Set(excludeItemIds.slice(-3));
   const nowMs = Date.now();
 
-  // Helper to pick randomly among top scored items so quizzes never feel repetitive
   const pickWeighted = (pool: TrackableCatalogItem[], preferFresh = true): TrackableCatalogItem => {
     const fresh = preferFresh ? pool.filter((i) => !recentSet.has(i.id)) : pool;
     const usable = fresh.length > 0 ? fresh : pool;
     return usable[Math.floor(Math.random() * usable.length)];
   };
 
+  const pickBestTargetItem = (targetPool: TrackableCatalogItem[], reasonOverride?: string) => {
+    const targetCracked = targetPool.filter((i) => getItemHealth(progressMap[i.id], nowMs) === 'cracked');
+    if (targetCracked.length > 0 && Math.random() < 0.5) {
+      const chosen = pickWeighted(targetCracked);
+      return {
+        question: chosen.buildQuestion(),
+        selectionReasonZh: reasonOverride ?? `主線修補（${targetLevel}）：複習先前答錯的 ${targetLevel} 題目`,
+      };
+    }
+
+    const targetRusty = targetPool.filter((i) => getItemHealth(progressMap[i.id], nowMs) === 'rusty');
+    if (targetRusty.length > 0 && Math.random() < 0.45) {
+      const chosen = pickWeighted(targetRusty);
+      return {
+        question: chosen.buildQuestion(),
+        selectionReasonZh: reasonOverride ?? `主線喚醒（${targetLevel}）：複習到期生鏽的 ${targetLevel} 內容`,
+      };
+    }
+
+    const targetUnseen = targetPool.filter((i) => getItemHealth(progressMap[i.id], nowMs) === 'unseen');
+    if (targetUnseen.length > 0) {
+      const chosen = pickWeighted(targetUnseen);
+      return {
+        question: chosen.buildQuestion(),
+        selectionReasonZh: reasonOverride ?? `接續主線進度：推進 ${targetLevel} 新單元`,
+      };
+    }
+
+    const chosen = pickWeighted(targetPool);
+    return {
+      question: chosen.buildQuestion(),
+      selectionReasonZh: reasonOverride ?? `主線綜合練習（${targetLevel}）`,
+    };
+  };
+
   // === MODE 1: FOUNDATION LOCK ACTIVE ===
   if (respectLock && foundationLock.isLocked && foundationLock.lockedLevel) {
     const lockedRank = LEVEL_RANK[foundationLock.lockedLevel];
-    // Strictly <= lockedLevel
     const lowTierPool = catalog.filter((i) => LEVEL_RANK[i.level] <= lockedRank);
 
-    // 1a. Same locked level + same category (if available and not just asked)
+    // On final step before unlock, give a chance to re-verify the original trigger item if not just asked
+    if (
+      foundationLock.triggerItemId &&
+      foundationLock.currentStreak === foundationLock.requiredStreak - 1 &&
+      !recentSet.has(foundationLock.triggerItemId) &&
+      Math.random() < 0.5
+    ) {
+      const triggerItem = lowTierPool.find((i) => i.id === foundationLock.triggerItemId);
+      if (triggerItem) {
+        return {
+          question: triggerItem.buildQuestion(),
+          selectionReasonZh: `地基解鎖前最終驗收：重測剛答錯的 ${foundationLock.lockedLevel} 原破口`,
+        };
+      }
+    }
+
+    // 1a. Same locked level + same category
     const exactMatch = lowTierPool.filter(
       (i) =>
         i.level === foundationLock.lockedLevel &&
@@ -393,7 +454,7 @@ export function pickNextAdaptiveQuestion(opts: QuestionPickOptions): {
       };
     }
 
-    // 1b. Same locked level across core pillars (vocab / grammar / verb / adj / particle)
+    // 1b. Same locked level across core pillars
     const sameLevelCore = lowTierPool.filter(
       (i) =>
         i.level === foundationLock.lockedLevel &&
@@ -414,19 +475,31 @@ export function pickNextAdaptiveQuestion(opts: QuestionPickOptions): {
     };
   }
 
-  // === MODE 2: MANUAL FILTER OR SMART NORMAL PROGRESSION ===
-  let pool = catalog;
-  if (filterLevel !== 'auto') {
-    pool = pool.filter((i) => i.level === filterLevel);
-  }
-  if (filterCategory !== 'all') {
-    pool = pool.filter((i) => i.category === filterCategory);
-  }
-  if (pool.length === 0) pool = catalog;
-
+  // === MODE 2: MANUAL LEVEL OR CATEGORY FILTER ===
   if (filterLevel !== 'auto' || filterCategory !== 'all') {
+    let pool = catalog;
+    if (filterLevel !== 'auto') {
+      pool = pool.filter((i) => i.level === filterLevel);
+    }
+    if (filterCategory !== 'all') {
+      pool = pool.filter((i) => i.category === filterCategory);
+    }
+    if (pool.length === 0) pool = catalog;
+
+    // Even when category is filtered (filterLevel === 'auto'), honor post-unlock targetLevel return if available
+    const quota = foundationLock.postUnlockTargetQuota ?? 0;
+    if (filterLevel === 'auto' && quota > 0) {
+      const targetInCat = pool.filter((i) => i.level === targetLevel);
+      if (targetInCat.length > 0) {
+        return pickBestTargetItem(
+          targetInCat,
+          `已解鎖回歸 ${targetLevel} 主線（回歸保護 ${4 - Math.min(3, quota)}/3）`
+        );
+      }
+    }
+
     const cracked = pool.filter((i) => getItemHealth(progressMap[i.id], nowMs) === 'cracked');
-    if (cracked.length > 0 && Math.random() < 0.5) {
+    if (cracked.length > 0 && Math.random() < 0.4) {
       const chosen = pickWeighted(cracked);
       return {
         question: chosen.buildQuestion(),
@@ -440,59 +513,61 @@ export function pickNextAdaptiveQuestion(opts: QuestionPickOptions): {
     };
   }
 
-  // Auto Smart Mix up to targetLevel
+  // === MODE 3: AUTO SMART PROGRESSION (Main track = targetLevel) ===
   const targetRank = LEVEL_RANK[targetLevel];
   const eligible = catalog.filter((i) => LEVEL_RANK[i.level] <= targetRank);
+  const targetItems = eligible.filter((i) => i.level === targetLevel);
+  const lowerItems = eligible.filter((i) => LEVEL_RANK[i.level] < targetRank);
 
-  // Priority 1: Cracked lower/current items
-  const cracked = eligible.filter((i) => getItemHealth(progressMap[i.id], nowMs) === 'cracked');
-  if (cracked.length > 0 && Math.random() < 0.55) {
-    // Lowest cracked level first!
-    cracked.sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level]);
-    const lowestRank = LEVEL_RANK[cracked[0].level];
-    const lowestCracked = cracked.filter((c) => LEVEL_RANK[c.level] === lowestRank);
-    const chosen = pickWeighted(lowestCracked);
-    return {
-      question: chosen.buildQuestion(),
-      selectionReasonZh: `優先補洞：偵測到 ${chosen.level} 有一處基礎破口`,
-    };
+  // Priority 0: Guaranteed return to targetLevel right after unlocking Foundation Lock!
+  const unlockQuota = foundationLock.postUnlockTargetQuota ?? 0;
+  if (unlockQuota > 0 && targetItems.length > 0) {
+    const step = Math.max(1, 4 - Math.min(3, unlockQuota));
+    return pickBestTargetItem(
+      targetItems,
+      `已解鎖回歸 ${targetLevel} 主線（回歸保護 ${step}/3）`
+    );
   }
 
-  // Priority 2: Rusty items (memory decayed over time!)
-  const rusty = eligible.filter((i) => getItemHealth(progressMap[i.id], nowMs) === 'rusty');
-  if (rusty.length > 0 && Math.random() < 0.5) {
-    rusty.sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level]);
-    const chosen = pickWeighted(rusty.slice(0, 6));
-    return {
-      question: chosen.buildQuestion(),
-      selectionReasonZh: `防生鏽喚醒：這題 ${chosen.level} 超過複習間隔，順手檢核一下`,
-    };
-  }
+  // If the previous question was already a lower-level check-in (and user got it right),
+  // immediately return to targetLevel so unlocked auto-mode never feels stuck in N5/N4!
+  const lastWasLower = lastQuestionLevel !== null && LEVEL_RANK[lastQuestionLevel] < targetRank;
 
-  // Priority 3: Periodic Lower-Level Foundation Probe (30% chance if target > N5)
-  if (targetRank > 0 && Math.random() < 0.35) {
-    const lowerPool = eligible.filter((i) => LEVEL_RANK[i.level] < targetRank);
-    if (lowerPool.length > 0) {
-      const chosen = pickWeighted(lowerPool);
+  // Unified ~28% chance for a periodic lower-level foundation check-in (only when previous wasn't already lower)
+  if (!lastWasLower && lowerItems.length > 0 && Math.random() < 0.28) {
+    const lowerCracked = lowerItems.filter((i) => getItemHealth(progressMap[i.id], nowMs) === 'cracked');
+    if (lowerCracked.length > 0) {
+      lowerCracked.sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level]);
+      const chosen = pickWeighted(lowerCracked.slice(0, 4));
       return {
         question: chosen.buildQuestion(),
-        selectionReasonZh: `地基抽檢（${chosen.level}）：確保往 ${targetLevel} 前進時底層穩固`,
+        selectionReasonZh: `地基抽檢（${chosen.level} 破口）：順手驗收先前答錯的基礎`,
       };
     }
-  }
 
-  // Priority 4: Target-level unseen or active progression
-  const targetItems = eligible.filter((i) => i.level === targetLevel);
-  const unseenTarget = targetItems.filter((i) => getItemHealth(progressMap[i.id], nowMs) === 'unseen');
-  if (unseenTarget.length > 0) {
-    const chosen = pickWeighted(unseenTarget);
+    const lowerRusty = lowerItems.filter((i) => getItemHealth(progressMap[i.id], nowMs) === 'rusty');
+    if (lowerRusty.length > 0) {
+      lowerRusty.sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level]);
+      const chosen = pickWeighted(lowerRusty.slice(0, 6));
+      return {
+        question: chosen.buildQuestion(),
+        selectionReasonZh: `防生鏽抽檢（${chosen.level}）：喚醒久未讀的底層記憶`,
+      };
+    }
+
+    const chosen = pickWeighted(lowerItems);
     return {
       question: chosen.buildQuestion(),
-      selectionReasonZh: `接續主線進度：推進 ${targetLevel} 新單元`,
+      selectionReasonZh: `地基抽檢（${chosen.level}）：確認往 ${targetLevel} 前進時底層穩固`,
     };
   }
 
-  const chosen = pickWeighted(targetItems.length > 0 ? targetItems : eligible);
+  // Main Track (~72%+ of all questions, and 100% right after a lower check-in!): Serve targetLevel!
+  if (targetItems.length > 0) {
+    return pickBestTargetItem(targetItems);
+  }
+
+  const chosen = pickWeighted(eligible.length > 0 ? eligible : catalog);
   return {
     question: chosen.buildQuestion(),
     selectionReasonZh: `主線綜合練習（${chosen.level}）`,

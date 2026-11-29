@@ -61,7 +61,9 @@ export const PracticeView: React.FC = () => {
       level?: JlptLevel | 'auto';
       category?: StudyCategory | 'all';
       lockOverride?: typeof state.foundationLock;
+      progressOverride?: typeof state.progress;
       exclude?: string[];
+      justUnlocked?: boolean;
     }) => {
       stopSpeech();
       setPlayingTurn(-1);
@@ -69,26 +71,53 @@ export const PracticeView: React.FC = () => {
       setSelectedIdx(null);
       setEvalOutput(null);
 
-      const lv = overrideOpts?.level ?? filterLevel;
-      const cat = overrideOpts?.category ?? filterCategory;
+      // If we just unlocked from Foundation Lock, make sure a previously selected N5/N4 manual filter
+      // does not trap the learner on the low level — switch smoothly back to smart targetLevel mode!
+      let lv = overrideOpts?.level ?? filterLevel;
+      let cat = overrideOpts?.category ?? filterCategory;
+      if (overrideOpts?.justUnlocked && lv !== 'auto') {
+        lv = 'auto';
+        setFilterLevel('auto');
+      }
+      if (overrideOpts?.justUnlocked && cat !== 'all') {
+        const hasTargetInCat = catalog.some(
+          (i) => i.level === state.settings.targetLevel && i.category === cat
+        );
+        if (!hasTargetInCat) {
+          cat = 'all';
+          setFilterCategory('all');
+        }
+      }
+
       const lockToUse = overrideOpts?.lockOverride ?? state.foundationLock;
+      const progressToUse = overrideOpts?.progressOverride ?? state.progress;
       const exclude = overrideOpts?.exclude ?? recentIds;
 
       const picked = pickNextAdaptiveQuestion({
         catalog,
-        progressMap: state.progress,
+        progressMap: progressToUse,
         foundationLock: lockToUse,
         targetLevel: state.settings.targetLevel,
         filterLevel: lv,
         filterCategory: cat,
         excludeItemIds: exclude,
+        lastQuestionLevel: current?.question.level ?? null,
         respectLock: true,
       });
 
       setCurrent({ question: picked.question, reasonZh: picked.selectionReasonZh });
       setRecentIds((prev) => [...prev.slice(-5), picked.question.id]);
     },
-    [catalog, state.progress, state.foundationLock, state.settings.targetLevel, filterLevel, filterCategory, recentIds]
+    [
+      catalog,
+      state.progress,
+      state.foundationLock,
+      state.settings.targetLevel,
+      filterLevel,
+      filterCategory,
+      recentIds,
+      current,
+    ]
   );
 
   // Cleanup speech playback on unmount
@@ -116,6 +145,20 @@ export const PracticeView: React.FC = () => {
     [current, selectedIdx, recordQuizAnswer]
   );
 
+  const handleAdvanceNext = useCallback(() => {
+    const freshProgress = evalOutput
+      ? {
+          ...state.progress,
+          [evalOutput.nextItemProgress.itemId]: evalOutput.nextItemProgress,
+        }
+      : state.progress;
+    loadNext({
+      lockOverride: evalOutput?.nextLock,
+      progressOverride: freshProgress,
+      justUnlocked: evalOutput?.event === 'lock_unlocked',
+    });
+  }, [evalOutput, state.progress, loadNext]);
+
   // Keyboard shortcuts (1-4 answer, Enter next — instant, zero animation per craft rules)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -128,12 +171,12 @@ export const PracticeView: React.FC = () => {
         }
       } else if (e.key === 'Enter' && selectedIdx !== null) {
         e.preventDefault();
-        loadNext({ lockOverride: evalOutput?.nextLock });
+        handleAdvanceNext();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedIdx, current, handleSelectOption, loadNext, evalOutput]);
+  }, [selectedIdx, current, handleSelectOption, handleAdvanceNext]);
 
   const handlePlayDialogue = async () => {
     if (!current?.question.audioTurns) return;
@@ -431,9 +474,11 @@ export const PracticeView: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => loadNext({ lockOverride: evalOutput.nextLock })}
+                  onClick={handleAdvanceNext}
                 >
-                  下一題
+                  {evalOutput.event === 'lock_unlocked'
+                    ? `回到 ${state.settings.targetLevel} 主線下一題`
+                    : '下一題'}
                   <ArrowRight size={16} />
                 </button>
               </div>

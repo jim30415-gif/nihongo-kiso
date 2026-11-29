@@ -273,6 +273,8 @@ export interface FoundationLockState {
   requiredStreak: number;
   lockedAt: string | null;
   recentHistory: ('correct' | 'wrong')[];
+  /** Guaranteed count of consecutive targetLevel questions right after unlocking from a lower-level lock */
+  postUnlockTargetQuota?: number;
 }
 
 export interface CustomCard {

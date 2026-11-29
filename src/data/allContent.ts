@@ -108,7 +108,7 @@ export function customCardsToVocab(customCards: CustomCard[]): VocabItem[] {
     id: c.id,
     level: c.level,
     word: c.frontJp,
-    ruby: c.reading && c.reading !== c.frontJp ? `${c.frontJp}[${c.reading}]` : c.frontJp,
+    ruby: c.reading && c.reading !== c.frontJp ? `｜${c.frontJp}[${c.reading}]` : c.frontJp,
     reading: c.reading || c.frontJp,
     pos: c.source === 'anki' ? 'Anki 匯入' : c.source === 'spoken' ? '口語收藏' : '自訂卡片',
     meaningZh: c.meaningZh,

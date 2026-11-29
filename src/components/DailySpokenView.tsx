@@ -9,7 +9,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { AUDIENCE_OPTIONS, OCCASION_OPTIONS } from '../data/phrasebookData';
+import { AUDIENCE_OPTIONS, OCCASION_OPTIONS, OFFLINE_PHRASE_ENTRIES } from '../data/phrasebookData';
 import { translateDailySpoken } from '../engine/translatorEngine';
 import type {
   SpokenAudience,
@@ -22,21 +22,37 @@ import { RubyText } from './RubyText';
 const QUICK_PROMPTS: { text: string; occasion: SpokenOccasion; audience: SpokenAudience }[] = [
   { text: '不好意思，今天身體不太舒服，想請假休息一天', occasion: 'apology_leave', audience: 'keigo' },
   { text: '不好意思，我不能吃牛肉，可以幫我去掉嗎？', occasion: 'restaurant', audience: 'staff' },
-  { text: '請問這附近最近的車站在哪裡？要往哪邊走？', occasion: 'travel', audience: 'polite' },
+  { text: '請問可以幫我拍一張照片嗎？', occasion: 'travel', audience: 'polite' },
   { text: '這個超好吃！下次我們再一起來吃吧！', occasion: 'casual', audience: 'friend' },
   { text: '不好意思可以說慢一點嗎？我不太聽得懂', occasion: 'help', audience: 'staff' },
   { text: '方便請問這份資料什麼時候要交嗎？', occasion: 'workplace', audience: 'keigo' },
-  { text: '抱歉這麼晚才回你訊息，明天見喔！', occasion: 'messaging', audience: 'friend' },
+  { text: '請問這附近最近的車站在哪裡？', occasion: 'travel', audience: 'polite' },
   { text: '不好意思那天已經有約了，下次有機會再一起！', occasion: 'apology_leave', audience: 'polite' },
 ];
 
+function buildInitialPreview(): SpokenTranslationResult {
+  const first = OFFLINE_PHRASE_ENTRIES[0];
+  return {
+    inputZh: QUICK_PROMPTS[0].text,
+    occasion: 'apology_leave',
+    targetAudience: 'keigo',
+    primary: first.variants.keigo,
+    comparisons: (['friend', 'polite', 'staff', 'keigo'] as SpokenAudience[]).map(
+      (a) => first.variants[a]
+    ),
+    breakdown: first.breakdown,
+    etiquetteTipZh: first.etiquetteTipZh,
+    engineUsed: 'offline_match',
+  };
+}
+
 export const DailySpokenView: React.FC = () => {
   const { state, addCustomCards, pushToast, setActiveTab } = useApp();
-  const [inputZh, setInputZh] = useState('不好意思，今天身體不太舒服，想請假休息一天');
+  const [inputZh, setInputZh] = useState(QUICK_PROMPTS[0].text);
   const [occasion, setOccasion] = useState<SpokenOccasion>('apology_leave');
   const [audience, setAudience] = useState<SpokenAudience>('keigo');
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<SpokenTranslationResult | null>(null);
+  const [result, setResult] = useState<SpokenTranslationResult | null>(() => buildInitialPreview());
   const [warning, setWarning] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -108,7 +124,7 @@ export const DailySpokenView: React.FC = () => {
         <div>
           <h1 className="page-title">日常口語情境翻譯區</h1>
           <p className="page-subtitle">
-            輸入想說的繁體中文，依「場合」與「對象」轉換為道地日文，並同步對照常體／丁寧語／店員／敬語差異。
+            輸入任何想說的繁體中文，依「場合」與「對象」即時翻成地道日文，並同步對照常體／丁寧語／店員／敬語四種說法。
           </p>
         </div>
 
@@ -118,7 +134,7 @@ export const DailySpokenView: React.FC = () => {
           onClick={() => setActiveTab('settings')}
         >
           <Settings2 size={14} />
-          {hasGemini ? 'Gemini AI 模式已啟用' : '離線混合模式（可填免費 Gemini Key）'}
+          {hasGemini ? 'Gemini AI 精準模式已啟用' : '免費即時翻譯已啟用（可選配 Gemini Key）'}
         </button>
       </header>
 
@@ -126,12 +142,12 @@ export const DailySpokenView: React.FC = () => {
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="field-group">
           <label htmlFor="spoken-input" className="field-label">
-            1. 輸入你想表達的中文（繁體中文）
+            1. 輸入你想表達的中文（繁體中文，任意句子皆可即時翻譯）
           </label>
           <textarea
             id="spoken-input"
             className="textarea-input"
-            placeholder="例如：不好意思，這件衣服有大一號的尺寸嗎？或：昨天謝謝你的幫忙！"
+            placeholder="例如：請問可以幫我拍一張照片嗎？、不好意思這件有大一號嗎？、昨天謝謝你的幫忙！"
             value={inputZh}
             onChange={(e) => setInputZh(e.target.value)}
             enterKeyHint="send"
@@ -201,7 +217,7 @@ export const DailySpokenView: React.FC = () => {
           <span className="muted" style={{ fontSize: 12.5 }}>
             {hasGemini
               ? '目前將透過你的 Google Gemini 免費額度進行任意句子精準語境改寫。'
-              : '目前使用免設定的內建離線情境庫；輸入任意冷門句子建議至「設定」填寫免費 Gemini API Key。'}
+              : '免設定直接可用！系統自動翻譯你的繁體中文並依場合與對象轉換成常體／丁寧語／店員／敬語。'}
           </span>
           <button
             type="button"
@@ -236,8 +252,10 @@ export const DailySpokenView: React.FC = () => {
               {result.engineUsed === 'gemini'
                 ? 'Gemini AI 精準改寫'
                 : result.engineUsed === 'offline_match'
-                ? '內建情境句庫精準匹配'
-                : '內建語氣範本（建議接免費 Gemini Key 解鎖自由句）'}
+                ? '精選情境地道句庫'
+                : result.engineUsed === 'free_cloud'
+                ? '免費即時翻譯＋語氣轉換'
+                : '離線語氣範本'}
             </span>
           </div>
 

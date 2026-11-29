@@ -173,7 +173,7 @@ export const BUILTIN_VOCAB: VocabItem[] = [
     reading: 'きめる',
     pos: '一段動詞（他動詞）',
     meaningZh: '決定（人主動決定）',
-    exampleJp: '来年[らいねん]の7月[しちがつ]にN3を受[う]けることに決[き]めました。',
+    exampleJp: '来年[らいねん]の｜7月[しちがつ]にN3を受[う]けることに決[き]めました。',
     examplePlain: '来年の7月にN3を受けることに決めました。',
     exampleZh: '決定明年 7 月去考 N3。',
     noteZh: '對應自動詞為「決まる（決定好了／定案）」。',

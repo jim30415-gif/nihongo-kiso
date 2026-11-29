@@ -51,7 +51,7 @@ export const OFFLINE_PHRASE_ENTRIES: OfflinePhraseEntry[] = [
       polite: {
         audience: 'polite',
         label: '一般同事・同學（丁寧語）',
-        jpRuby: 'すみません、今日[きょう]は少し[すこし]体調[たいちょう]が優[すぐ]れないので、お休[やす]みしてもいいでしょうか。',
+        jpRuby: 'すみません、今日[きょう]は少[すこ]し体調[たいちょう]が優[すぐ]れないので、お休[やす]みしてもいいでしょうか。',
         jpPlain: 'すみません、今日は少し体調が優れないので、お休みしてもいいでしょうか。',
         romaji: 'Sumimasen, kyou wa sukoshi taichou ga sugurenai node, oyasumi shitemo ii deshou ka.',
         toneNoteZh: '「体調が優れない」比「体調が悪い」更委婉文雅，適合傳給同事或老師。',
@@ -189,7 +189,7 @@ export const OFFLINE_PHRASE_ENTRIES: OfflinePhraseEntry[] = [
       polite: {
         audience: 'polite',
         label: '一般同事・陌生人（丁寧語）',
-        jpRuby: 'すみません、もう少し[もうすこし]ゆっくり話[はな]していただけますか。',
+        jpRuby: 'すみません、もう少[すこ]しゆっくり話[はな]していただけますか。',
         jpPlain: 'すみません、もう少しゆっくり話していただけますか。',
         romaji: 'Sumimasen, mou sukoshi yukkuri hanashite itadakemasu ka.',
         toneNoteZh: '比教科書的「ゆっくり話してください」更禮貌委婉。',
@@ -235,7 +235,7 @@ export const OFFLINE_PHRASE_ENTRIES: OfflinePhraseEntry[] = [
       polite: {
         audience: 'polite',
         label: '一般同事（丁寧語）',
-        jpRuby: 'お疲れ様[つかれさま]です。この資料[しりょう]の締切[しめきり]はいつまででしょうか。確認[かくにん]させてください。',
+        jpRuby: 'お疲[つか]れ様[さま]です。この資料[しりょう]の締切[しめきり]はいつまででしょうか。確認[かくにん]させてください。',
         jpPlain: 'お疲れ様です。この資料の締切はいつまででしょうか。確認させてください。',
         romaji: 'Otsukaresama desu. Kono shiryou no shimekiri wa itsu made deshou ka. Kakunin sasete kudasai.',
         toneNoteZh: '「確認させてください（請讓我確認一下）」軟化了直接質問的感覺。',
@@ -343,7 +343,7 @@ export const OFFLINE_PHRASE_ENTRIES: OfflinePhraseEntry[] = [
       keigo: {
         audience: 'keigo',
         label: '精品店／正式詢問',
-        jpRuby: '恐れ入[おそ]りますが、こちらのサイズ違[ちが]いはございますでしょうか。',
+        jpRuby: '恐[おそ]れ入[い]りますが、こちらのサイズ違[ちが]いはございますでしょうか。',
         jpPlain: '恐れ入りますが、こちらのサイズ違いはございますでしょうか。',
         romaji: 'Osoreirimasu ga, kochira no saizu chigai wa gozaimasu deshou ka.',
         toneNoteZh: '「サイズ違い（不同尺寸）」「色違い（不同顏色）」是非常道地的複合名詞！',

@@ -206,13 +206,17 @@ p {
 ruby {
   font-family: var(--font-jp);
   ruby-position: over;
+  ruby-align: center;
 }
 
 rt {
-  font-size: 0.56em;
+  font-size: 0.54em;
+  line-height: 1;
   color: var(--ink-secondary);
   font-weight: 500;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

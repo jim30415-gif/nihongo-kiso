@@ -356,7 +356,7 @@ export interface SpokenTranslationResult {
   comparisons: SpokenRegisterVariant[];
   breakdown: { term: string; reading: string; roleZh: string }[];
   etiquetteTipZh: string;
-  engineUsed: 'gemini' | 'offline_match' | 'offline_composer';
+  engineUsed: 'gemini' | 'free_cloud' | 'offline_match' | 'offline_composer';
 }
 
 export type AppTab = 'map' | 'practice' | 'study' | 'spoken' | 'resources' | 'settings';

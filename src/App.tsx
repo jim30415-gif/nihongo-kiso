@@ -21,10 +21,12 @@ const NAV_ITEMS: { id: AppTab; label: string; shortLabel: string; icon: React.FC
   { id: 'map', label: '地基進度地圖', shortLabel: '地圖', icon: Map },
   { id: 'practice', label: '智慧複習練題', shortLabel: '練題', icon: Target },
   { id: 'study', label: 'N5～N1 學習庫', shortLabel: '學習', icon: BookOpen },
-  { id: 'spoken', label: '日常口語翻譯', shortLabel: '口語', icon: MessageSquareText },
+  { id: 'spoken', label: '日常口語翻譯', shortLabel: '口語翻譯', icon: MessageSquareText },
   { id: 'resources', label: '免費資源＆匯入', shortLabel: '資源', icon: FolderOpen },
   { id: 'settings', label: '雲端同步＆設定', shortLabel: '設定', icon: Settings },
 ];
+
+const MOBILE_BOTTOM_ITEMS = NAV_ITEMS.filter((item) => item.id !== 'settings');
 
 const AppContent: React.FC = () => {
   const { state, activeTab, setActiveTab, practiceConfig, updateSettings } = useApp();
@@ -130,6 +132,14 @@ const AppContent: React.FC = () => {
             >
               繁中
             </button>
+            <button
+              type="button"
+              className={`mini-toggle ${activeTab === 'settings' ? 'on' : ''}`}
+              onClick={() => setActiveTab('settings')}
+              aria-label="雲端同步與設定"
+            >
+              <Settings size={14} />
+            </button>
           </div>
         </header>
 
@@ -143,7 +153,7 @@ const AppContent: React.FC = () => {
 
       {/* Mobile Bottom Safe-Area Tab Bar */}
       <nav className="mobile-bottom-bar" aria-label="行動導覽列">
-        {NAV_ITEMS.map((item) => {
+        {MOBILE_BOTTOM_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (

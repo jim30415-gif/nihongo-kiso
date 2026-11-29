@@ -1,5 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { Play, Sparkles, ShieldCheck, AlertTriangle, Clock, CheckCircle2 } from 'lucide-react';
+import {
+  Play,
+  Sparkles,
+  ShieldCheck,
+  AlertTriangle,
+  Clock,
+  CheckCircle2,
+  MessageSquareText,
+  ArrowRight,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   buildFoundationHeatmap,
@@ -17,7 +26,7 @@ const STATUS_MARK: Record<HealthStatus, { kanji: string; label: string }> = {
 };
 
 export const FoundationMapView: React.FC = () => {
-  const { state, catalog, updateSettings, launchPractice, loadReturningN3Demo } = useApp();
+  const { state, catalog, updateSettings, launchPractice, loadReturningN3Demo, setActiveTab } = useApp();
 
   const [nowMs] = useState(() => Date.now());
   const heatmap = useMemo(
@@ -79,6 +88,25 @@ export const FoundationMapView: React.FC = () => {
       </header>
 
       <FoundationBanner />
+
+      {/* Direct Quick Entry to Daily Spoken Situational Translator */}
+      <section className="card-subtle">
+        <div className="row-between">
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1 }}>
+            <MessageSquareText size={20} color="var(--indigo)" style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>日常口語情境翻譯區（免 API Key 即時可用）</div>
+              <p className="muted" style={{ marginTop: 2 }}>
+                輸入任何你想說的繁體中文，依「場合（點餐／職場／旅遊／請假等）」與「對象（朋友常體／同事丁寧語／店員／上司敬語）」轉出最道地的日文與真人發音。
+              </p>
+            </div>
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('spoken')}>
+            開啟口語翻譯
+            <ArrowRight size={15} />
+          </button>
+        </div>
+      </section>
 
       {/* First-time experience helper */}
       {!hasAnyProgress && (

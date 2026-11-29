@@ -10,24 +10,198 @@ import type {
   SpokenTranslationResult,
 } from '../types';
 
-function scoreOfflineEntry(input: string, occasion: SpokenOccasion, entry: (typeof OFFLINE_PHRASE_ENTRIES)[number]): number {
+function scoreOfflineEntry(
+  input: string,
+  occasion: SpokenOccasion,
+  entry: (typeof OFFLINE_PHRASE_ENTRIES)[number]
+): number {
   const normalized = input.trim().toLowerCase();
-  let score = entry.occasion === occasion ? 3 : 0;
+  if (normalized === entry.titleZh.toLowerCase()) return 100;
+  let score = entry.occasion === occasion ? 2 : 0;
+  let keywordHits = 0;
   for (const kw of entry.keywords) {
     if (normalized.includes(kw.toLowerCase())) {
       score += 5;
+      keywordHits++;
     }
   }
-  // Character overlap bonus for short queries
-  for (const ch of normalized) {
-    if (ch.trim() && entry.titleZh.includes(ch)) {
-      score += 0.4;
-    }
-  }
+  // Require at least 2 distinct keyword hits so unrelated sentences go to live /api/translate
+  if (keywordHits < 2) return 0;
   return score;
 }
 
-/** Smart offline fallback composer when no exact phrasebook entry matches and no Gemini API key is set */
+function stripLeadingPolitePrefix(jp: string): string {
+  return jp
+    .replace(/^(すみません、?|すみませんが、?|恐れ入りますが、?|申し訳ありませんが、?|失礼ですが、?|あの、?|ちょっと)/, '')
+    .trim();
+}
+
+/**
+ * Transforms a base natural Japanese sentence (from free /api/translate)
+ * into 4 authentic register variants tailored to the selected occasion & audience.
+ */
+function adaptJapaneseToRegisters(
+  baseJa: string,
+  baseRomaji: string,
+  occasion: SpokenOccasion,
+  targetAudience: SpokenAudience,
+  inputZh: string
+): SpokenTranslationResult {
+  const clean = baseJa.trim();
+  const core = stripLeadingPolitePrefix(clean);
+  const isQuestion = /[？?]$|か[。？?]?$/.test(clean);
+
+  // 1. Casual / Friend (常體・タメ口)
+  let friendJp = core
+    .replace(/していただけますでしょうか[？?。]?$/, 'してくれる？')
+    .replace(/していただけますか[？?。]?$/, 'してくれる？')
+    .replace(/してもらえますか[？?。]?$/, 'してくれる？')
+    .replace(/ていただけますか[？?。]?$/, 'てくれる？')
+    .replace(/てもらえますか[？?。]?$/, 'てくれる？')
+    .replace(/てもよろしいでしょうか[？?。]?$/, 'てもいい？')
+    .replace(/てもいいですか[？?。]?$/, 'てもいい？')
+    .replace(/てください[。]?$/, 'てくれる？')
+    .replace(/お願いします[。]?$/, 'お願い！')
+    .replace(/ありがとうございました[。]?$/, 'ありがとう！')
+    .replace(/ありがとうございます[。]?$/, 'ありがとう！')
+    .replace(/申し訳ございません[。]?$/, 'ごめんね！')
+    .replace(/すみません[。]?$/, 'ごめん！')
+    .replace(/ありませんか[？?。]?$/, 'ない？')
+    .replace(/ありますか[？?。]?$/, 'ある？')
+    .replace(/ありません[。]?$/, 'ないよ。')
+    .replace(/あります[。]?$/, 'あるよ。')
+    .replace(/いませんか[？?。]?$/, 'いない？')
+    .replace(/いますか[？?。]?$/, 'いる？')
+    .replace(/いません[。]?$/, 'いないよ。')
+    .replace(/います[。]?$/, 'いるよ。')
+    .replace(/でしたか[？?。]?$/, 'だった？')
+    .replace(/でした[。]?$/, 'だったよ。')
+    .replace(/ですか[？?。]?$/, '？')
+    .replace(/です[。]?$/, 'だよ。')
+    .replace(/ませんか[？?。]?$/, 'ない？')
+    .replace(/ましょう[。]?$/, 'ようよ！')
+    .replace(/ましたか[？?。]?$/, 'た？')
+    .replace(/ました[。]?$/, 'たよ。')
+    .replace(/ますか[？?。]?$/, 'る？')
+    .replace(/ます[。]?$/, 'るよ。');
+
+  if (occasion === 'apology_leave' && !/^ごめん/.test(friendJp)) {
+    friendJp = `ごめん、${friendJp}`;
+  } else if (occasion === 'casual' && isQuestion && !/^ねえ/.test(friendJp)) {
+    friendJp = `ねえ、${friendJp}`;
+  }
+
+  // 2. Polite (同事・同學・初見面 丁寧語)
+  let politeJp = clean;
+  if (occasion === 'workplace' && !/^お疲れ様/.test(politeJp)) {
+    politeJp = `お疲れ様です。${politeJp}`;
+  } else if (
+    (occasion === 'travel' || occasion === 'help' || occasion === 'apology_leave') &&
+    !/^(すみません|ごめん|申し訳)/.test(politeJp)
+  ) {
+    politeJp = `すみません、${politeJp}`;
+  }
+
+  // 3. Staff (店員・服務人員)
+  let staffJp = core;
+  if (occasion === 'restaurant' || occasion === 'shopping' || occasion === 'travel' || occasion === 'help') {
+    staffJp = staffJp.replace(/てください[。]?$/, 'ていただけますか？');
+    if (!/^すみません/.test(staffJp)) {
+      staffJp = `すみません、${staffJp}`;
+    }
+  } else if (!/^すみません/.test(staffJp)) {
+    staffJp = `すみません、${staffJp}`;
+  }
+
+  // 4. Keigo (上司・客戶・長輩 商業敬語)
+  let keigoCore = core
+    .replace(/てもらえますか[？?。]?$/, 'ていただけますでしょうか。')
+    .replace(/てくれますか[？?。]?$/, 'ていただけますでしょうか。')
+    .replace(/ていただけますか[？?。]?$/, 'ていただけますでしょうか。')
+    .replace(/てもいいですか[？?。]?$/, 'てもよろしいでしょうか。')
+    .replace(/てください[。]?$/, 'ていただけますでしょうか。')
+    .replace(/ありますか[？?。]?$/, 'ございますでしょうか。')
+    .replace(/ですか[？?。]?$/, 'でしょうか。')
+    .replace(/お願いします[。]?$/, 'よろしくお願いいたします。')
+    .replace(/ありがとうございます[。]?$/, '誠にありがとうございます。')
+    .replace(/すみません[。]?$/, '大変申し訳ございません。');
+
+  let keigoPrefix = '恐れ入りますが、';
+  if (occasion === 'workplace') keigoPrefix = 'お忙しいところ恐縮ですが、';
+  else if (occasion === 'apology_leave') keigoPrefix = '大変申し訳ございません。';
+  else if (occasion === 'casual') keigoPrefix = 'もしよろしければ、';
+
+  const keigoJp = /^(恐れ入りますが|お忙しいところ|大変申し訳|誠)/.test(keigoCore)
+    ? keigoCore
+    : `${keigoPrefix}${keigoCore}`;
+
+  const occLabel = OCCASION_OPTIONS.find((o) => o.id === occasion)?.label ?? '日常';
+  const etiquetteMap: Record<SpokenOccasion, string> = {
+    casual: '和朋友聊天省略「です／ます」會更親切；對初次見面的人則保持丁寧語最保險。',
+    restaurant: '在日本餐廳叫店員時說「すみません！」即可，表達請求時加「〜お願いします」非常自然。',
+    travel: '向路人或站務員問路前先加「すみません」，結束時說「助かりました（幫大忙了）」最道地！',
+    workplace: '日本職場非常重視緩衝語（クッション言葉），例如「お忙しいところ恐縮ですが」能大幅柔化請求語氣。',
+    apology_leave: '對上司或客戶請假道歉時，用「大変申し訳ございません」與「〜てもよろしいでしょうか」最得體。',
+    shopping: '逛街詢問店員以「すみません、こちら〜」開頭最自然，拒絕推銷微笑說「大丈夫です」即可。',
+    messaging: '傳 LINE 給主管或前輩記得用「承知しました」取代「了解です」。',
+    help: '緊急或聽不懂時不用害羞，直接說「すみません、もう少しゆっくりお願いします」對方通常會放慢語速幫忙！',
+  };
+
+  const variants: Record<SpokenAudience, SpokenRegisterVariant> = {
+    friend: {
+      audience: 'friend',
+      label: '親密朋友・家人（常體・タメ口）',
+      jpRuby: friendJp,
+      jpPlain: friendJp,
+      romaji: targetAudience === 'friend' ? baseRomaji : '',
+      toneNoteZh: '拿掉生硬的敬語與前綴，改用自然口語常體，適合熟人與家人。',
+    },
+    polite: {
+      audience: 'polite',
+      label: '同學・同事・初見面（丁寧語）',
+      jpRuby: politeJp,
+      jpPlain: politeJp,
+      romaji: baseRomaji,
+      toneNoteZh: `標準「です／ます」禮貌語體，適合「${occLabel}」中的平輩或初次互動對象。`,
+    },
+    staff: {
+      audience: 'staff',
+      label: '店員・服務人員（禮貌口語）',
+      jpRuby: staffJp,
+      jpPlain: staffJp,
+      romaji: baseRomaji,
+      toneNoteZh: '加上「すみません」禮貌開場，點餐、購物或臨櫃詢問最自然道地。',
+    },
+    keigo: {
+      audience: 'keigo',
+      label: '上司・客戶・長輩（商業敬語）',
+      jpRuby: keigoJp,
+      jpPlain: keigoJp,
+      romaji: '',
+      toneNoteZh: `套用日本職場緩衝語「${keigoPrefix.replace(/[、。]$/, '')}」與委婉敬語結尾，禮貌周到。`,
+    },
+  };
+
+  return {
+    inputZh,
+    occasion,
+    targetAudience,
+    primary: variants[targetAudience],
+    comparisons: (['friend', 'polite', 'staff', 'keigo'] as SpokenAudience[]).map((a) => variants[a]),
+    breakdown: [
+      { term: clean, reading: baseRomaji || '標準譯句', roleZh: '核心直譯日文（丁寧語基準句）' },
+      {
+        term: keigoPrefix.replace(/[、。]$/, ''),
+        reading: '緩衝語（クッション言葉）',
+        roleZh: '對長輩或職場對象開場必用的禮貌緩衝表現',
+      },
+    ],
+    etiquetteTipZh: `${etiquetteMap[occasion]}（若於設定填入免費 Gemini API Key，還能解鎖更細膩的漢字振假名與語境改寫！）`,
+    engineUsed: 'free_cloud',
+  };
+}
+
+/** Smart offline fallback composer only used if completely offline and no match */
 function composeOfflinePoliteFallback(
   inputZh: string,
   occasion: SpokenOccasion,
@@ -36,12 +210,8 @@ function composeOfflinePoliteFallback(
   const trimmed = inputZh.trim();
   const isQuestion = /[嗎嘛呢？?請問怎麼哪裡幾點多少]/.test(trimmed);
   const isApology = /[抱歉不好意思對不起打擾麻煩]/.test(trimmed);
-  const isRequest = /[請幫可以能不能方便借給]/.test(trimmed);
 
   let variants: Record<SpokenAudience, SpokenRegisterVariant>;
-  let breakdown: { term: string; reading: string; roleZh: string }[];
-  let etiquetteTipZh: string;
-
   if (isApology) {
     variants = {
       friend: {
@@ -57,7 +227,7 @@ function composeOfflinePoliteFallback(
         label: '一般同事・陌生人（丁寧語）',
         jpRuby: 'すみません、少[すこ]しよろしいでしょうか。お伝[つた]えしたいことがあるのですが。',
         jpPlain: 'すみません、少しよろしいでしょうか。お伝えしたいことがあるのですが。',
-        romaji: 'Sumimasen, sukoshi yoroshii deshou ka. Otsutae shitai koto ga aru no desu ga.',
+        romaji: 'Sumimasen, sukoshi yoroshii deshou ka.',
         toneNoteZh: '萬用禮貌開場句，適合接續道歉或說明狀況。',
       },
       staff: {
@@ -66,7 +236,7 @@ function composeOfflinePoliteFallback(
         jpRuby: 'すみません、ちょっとお伺[うかが]いしたいことがあるのですが。',
         jpPlain: 'すみません、ちょっとお伺いしたいことがあるのですが。',
         romaji: 'Sumimasen, chotto oukagai shitai koto ga aru no desu ga.',
-        toneNoteZh: '「お伺いしたいことがあるのですが（想請教一件事）」比直接問更有禮貌。',
+        toneNoteZh: '「お伺いしたいことがあるのですが」比直接問更有禮貌。',
       },
       keigo: {
         audience: 'keigo',
@@ -77,29 +247,23 @@ function composeOfflinePoliteFallback(
         toneNoteZh: '「大変恐縮ですが」是對長輩／客戶表示歉意與打擾的最高雅緩衝語。',
       },
     };
-    breakdown = [
-      { term: '恐縮ですが', reading: 'きょうしゅくですが', roleZh: '非常不好意思（職場緩衝詞）' },
-      { term: 'お伺いする', reading: 'おうかがいする', roleZh: '「詢問」的謙讓語' },
-    ];
-    etiquetteTipZh =
-      '目前為「離線情境範本引擎」產出的通用禮貌架構。若要將你輸入的整段中文逐字精準翻成道地日語，只要到「設定」貼上免費的 Google Gemini API Key 即可解鎖！';
-  } else if (isRequest || isQuestion) {
+  } else if (isQuestion) {
     variants = {
       friend: {
         audience: 'friend',
         label: '親密朋友・家人（常體）',
         jpRuby: 'ねえ、ちょっと聞[き]いてもいい？これってどうしたらいいかな？',
         jpPlain: 'ねえ、ちょっと聞いてもいい？これってどうしたらいいかな？',
-        romaji: 'Nee, chotto kiitemo ii? Kore tte dou shitara ii kana?',
-        toneNoteZh: '「〜てもいい？」「〜かな？」是熟人之間詢問意見最自然的語尾。',
+        romaji: 'Nee, chotto kiitemo ii?',
+        toneNoteZh: '「〜てもいい？」「〜かな？」是熟人詢問意見最自然的語尾。',
       },
       polite: {
         audience: 'polite',
         label: '一般同事・陌生人（丁寧語）',
-        jpRuby: 'すみません、ひとつお聞[き]きしてもいいですか。助[たす]けていただけると助[たす]かります。',
-        jpPlain: 'すみません、ひとつお聞きしてもいいですか。助けていただけると助かります。',
-        romaji: 'Sumimasen, hitotsu okiki shitemo ii desu ka. Tasukete itadakeru to tasukarimasu.',
-        toneNoteZh: '「〜ていただけると助かります（若您能幫忙就太感謝了）」非常萬用且不強迫對方！',
+        jpRuby: 'すみません、ひとつお聞[き]きしてもいいですか。',
+        jpPlain: 'すみません、ひとつお聞きしてもいいですか。',
+        romaji: 'Sumimasen, hitotsu okiki shitemo ii desu ka.',
+        toneNoteZh: '柔和禮貌的詢問開場句。',
       },
       staff: {
         audience: 'staff',
@@ -115,15 +279,9 @@ function composeOfflinePoliteFallback(
         jpRuby: 'お忙[いそが]しいところ恐[おそ]れ入[い]りますが、ご教示[きょうじ]いただけますでしょうか。',
         jpPlain: 'お忙しいところ恐れ入りますが、ご教示いただけますでしょうか。',
         romaji: 'Oisogashii tokoro osoreirimasu ga, gokyouji itadakemasu deshou ka.',
-        toneNoteZh: '「ご教示（ごきょうじ）」為書信或正式職場常用的「請指教／請告知」。',
+        toneNoteZh: '「ご教示（ごきょうじ）」為正式職場常用的「請指教／請告知」。',
       },
     };
-    breakdown = [
-      { term: '〜ていただけると助かります', reading: 'ていただけるとたすかります', roleZh: '如果能幫忙〜就幫大忙了（柔和請求）' },
-      { term: 'こちらについて', reading: 'こちらについて', roleZh: '關於這個／這件事' },
-    ];
-    etiquetteTipZh =
-      '目前使用內建離線句型引擎（尚未設定免費 Gemini API Key）。點下方「情境快選範例」可看完整對應句，或至「設定」輸入免費 Gemini Key 進行任意自由語句精準翻譯！';
   } else {
     variants = {
       friend: {
@@ -132,15 +290,15 @@ function composeOfflinePoliteFallback(
         jpRuby: 'そういえばさ、今日[きょう]こんなことがあったんだよ！',
         jpPlain: 'そういえばさ、今日こんなことがあったんだよ！',
         romaji: 'Souieba sa, kyou konna koto ga atta nda yo!',
-        toneNoteZh: '「そういえばさ（話說啊）」＋「〜んだよ」是朋友聊日常最常見的起手式。',
+        toneNoteZh: '朋友聊日常最常見的起手式。',
       },
       polite: {
         audience: 'polite',
         label: '一般同事・初見面（丁寧語）',
         jpRuby: 'なるほど、そういうことなんですね。とても参考[さんこう]になりました！',
         jpPlain: 'なるほど、そういうことなんですね。とても参考になりました！',
-        romaji: 'Naruhodo, souiu koto nandesu ne. Totemo sankou ni narimashita!',
-        toneNoteZh: '搭話回應時善用「〜なんですね（原來是這樣啊）」能讓對方感到親切共鳴。',
+        romaji: 'Naruhodo, souiu koto nandesu ne.',
+        toneNoteZh: '搭話回應時善用「〜なんですね」能讓對方感到親切共鳴。',
       },
       staff: {
         audience: 'staff',
@@ -156,15 +314,9 @@ function composeOfflinePoliteFallback(
         jpRuby: 'ご説明[せつめい]ありがとうございます。大変[たいへん]勉強[べんきょう]になりました。',
         jpPlain: 'ご説明ありがとうございます。大変勉強になりました。',
         romaji: 'Gosetsumei arigatou gozaimasu. Taihen benkyou ni narimashita.',
-        toneNoteZh: '對長輩或前輩避免說「参考になりました」，改說「大変勉強になりました（受益良多）」更得體！',
+        toneNoteZh: '對長輩或前輩用「大変勉強になりました（受益良多）」最得體！',
       },
     };
-    breakdown = [
-      { term: '大変勉強になりました', reading: 'たいへんべんきょうになりました', roleZh: '受益良多（對長輩必用，避開「参考になりました」）' },
-      { term: '〜なんですね', reading: 'なんですね', roleZh: '表達理解與共鳴的口語語氣' },
-    ];
-    etiquetteTipZh =
-      '離線模式已依你選擇的對象提供自然語氣示範；若需翻譯這句特定中文的精確內容，建議至「設定」填入免費的 Google Gemini API Key 即可即時 AI 轉換！';
   }
 
   return {
@@ -173,10 +325,28 @@ function composeOfflinePoliteFallback(
     targetAudience,
     primary: variants[targetAudience],
     comparisons: (['friend', 'polite', 'staff', 'keigo'] as SpokenAudience[]).map((a) => variants[a]),
-    breakdown,
-    etiquetteTipZh,
+    breakdown: [
+      { term: '恐れ入りますが', reading: 'おそれいりますが', roleZh: '不好意思打擾了（職場緩衝詞）' },
+    ],
+    etiquetteTipZh: '目前處於離線模式，已顯示通用禮貌語氣範例；連上網路後即可免費即時翻譯任意中文句子！',
     engineUsed: 'offline_composer',
   };
+}
+
+async function callFreeCloudTranslator(
+  inputZh: string,
+  occasion: SpokenOccasion,
+  targetAudience: SpokenAudience
+): Promise<SpokenTranslationResult | null> {
+  try {
+    const res = await fetch(`/api/translate?q=${encodeURIComponent(inputZh)}`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { ja?: string; romaji?: string };
+    if (!data?.ja) return null;
+    return adaptJapaneseToRegisters(data.ja, data.romaji ?? '', occasion, targetAudience, inputZh);
+  } catch {
+    return null;
+  }
 }
 
 async function callGeminiTranslator(
@@ -195,7 +365,7 @@ async function callGeminiTranslator(
 
 重要格式要求：
 - 必須回傳嚴格合法的 JSON，不可有多餘 markdown 或文字。
-- jpRuby 欄位中，請為所有漢字加上中括號振假名，例如：今日[きょう]は体調[たいちょう]が悪[わる]いです。
+- jpRuby 欄位中，只為漢字加上中括號振假名（不要把平假名包進去！），例如：今日[きょう]は体調[たいちょう]が悪[わる]いです。
 - jpPlain 欄位則是純日文（不含中括號）。
 - 所有說明、roleZh、toneNoteZh、etiquetteTipZh 一律使用台灣習慣的「繁體中文」。
 
@@ -294,33 +464,34 @@ export async function translateDailySpoken(params: {
 }): Promise<{ result: SpokenTranslationResult; warningZh?: string }> {
   const { inputZh, occasion, targetAudience, geminiApiKey } = params;
 
-  // 1. If user provided a free Gemini API Key, use live AI for exact situational translation!
+  // 1. Optional Gemini AI mode (if user supplied their free Gemini API key)
   if (geminiApiKey && geminiApiKey.trim().length > 10) {
     try {
       const result = await callGeminiTranslator(inputZh, occasion, targetAudience, geminiApiKey);
       return { result };
     } catch (err) {
       const msg = err instanceof Error ? err.message : '連線失敗';
-      // Graceful fallback to offline engine so UX never breaks
-      const offline = runOfflineMatch(inputZh, occasion, targetAudience);
+      const fallback = await runZeroSetupTranslation(inputZh, occasion, targetAudience);
       return {
-        result: offline,
-        warningZh: `Gemini API 呼叫失敗（${msg}），已自動切換為離線情境翻譯引擎。`,
+        result: fallback,
+        warningZh: `Gemini API 呼叫失敗（${msg}），已自動切換為內建免費即時翻譯引擎。`,
       };
     }
   }
 
-  // 2. Offline Hybrid Match (Zero setup!)
-  return { result: runOfflineMatch(inputZh, occasion, targetAudience) };
+  // 2. Zero-setup free engine: curated native scenarios -> live free /api/translate + 4-register adapter -> offline fallback
+  const result = await runZeroSetupTranslation(inputZh, occasion, targetAudience);
+  return { result };
 }
 
-function runOfflineMatch(
+async function runZeroSetupTranslation(
   inputZh: string,
   occasion: SpokenOccasion,
   targetAudience: SpokenAudience
-): SpokenTranslationResult {
+): Promise<SpokenTranslationResult> {
+  // Check high-confidence curated native scenario match first
   let bestEntry = OFFLINE_PHRASE_ENTRIES[0];
-  let bestScore = -1;
+  let bestScore = 0;
 
   for (const entry of OFFLINE_PHRASE_ENTRIES) {
     const sc = scoreOfflineEntry(inputZh, occasion, entry);
@@ -330,7 +501,7 @@ function runOfflineMatch(
     }
   }
 
-  if (bestScore >= 5) {
+  if (bestScore >= 10) {
     const comparisons: SpokenRegisterVariant[] = (['friend', 'polite', 'staff', 'keigo'] as SpokenAudience[]).map(
       (a) => bestEntry.variants[a]
     );
@@ -345,6 +516,10 @@ function runOfflineMatch(
       engineUsed: 'offline_match',
     };
   }
+
+  // Translate ANY arbitrary Traditional Chinese sentence via free /api/translate + 4-register conversion!
+  const freeCloud = await callFreeCloudTranslator(inputZh, occasion, targetAudience);
+  if (freeCloud) return freeCloud;
 
   return composeOfflinePoliteFallback(inputZh, occasion, targetAudience);
 }

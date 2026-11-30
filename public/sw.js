@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kiso-nihongo-v4';
+const CACHE_NAME = 'kiso-nihongo-v5';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

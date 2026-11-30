@@ -17,6 +17,14 @@ function scoreOfflineEntry(
 ): number {
   const normalized = input.trim().toLowerCase();
   if (normalized === entry.titleZh.toLowerCase()) return 100;
+
+  // Instant match for long/distinctive idiom keywords (4+ chars like 恭敬不如從命)
+  for (const kw of entry.keywords) {
+    if (kw.length >= 4 && normalized.includes(kw.toLowerCase())) {
+      return 50;
+    }
+  }
+
   let score = entry.occasion === occasion ? 2 : 0;
   let keywordHits = 0;
   for (const kw of entry.keywords) {
@@ -25,7 +33,7 @@ function scoreOfflineEntry(
       keywordHits++;
     }
   }
-  // Require at least 2 distinct keyword hits so unrelated sentences go to live /api/translate
+  // Require at least 2 keyword hits so free-form sentences go to real live translation
   if (keywordHits < 2) return 0;
   return score;
 }
@@ -37,8 +45,8 @@ function stripLeadingPolitePrefix(jp: string): string {
 }
 
 /**
- * Transforms a base natural Japanese sentence (from free /api/translate)
- * into 4 authentic register variants tailored to the selected occasion & audience.
+ * Transforms a real translated Japanese sentence into 4 authentic register variants
+ * tailored to the chosen occasion & audience.
  */
 function adaptJapaneseToRegisters(
   baseJa: string,
@@ -66,6 +74,12 @@ function adaptJapaneseToRegisters(
     .replace(/ありがとうございます[。]?$/, 'ありがとう！')
     .replace(/申し訳ございません[。]?$/, 'ごめんね！')
     .replace(/すみません[。]?$/, 'ごめん！')
+    .replace(/んでいます[。]?$/, 'んでるよ！')
+    .replace(/ています[。]?$/, 'てるよ！')
+    .replace(/んでいました[。]?$/, 'んでたよ！')
+    .replace(/ていました[。]?$/, 'てたよ！')
+    .replace(/んでいません[。]?$/, 'んでないよ')
+    .replace(/ていません[。]?$/, 'てないよ')
     .replace(/ありませんか[？?。]?$/, 'ない？')
     .replace(/ありますか[？?。]?$/, 'ある？')
     .replace(/ありません[。]?$/, 'ないよ。')
@@ -74,6 +88,7 @@ function adaptJapaneseToRegisters(
     .replace(/いますか[？?。]?$/, 'いる？')
     .replace(/いません[。]?$/, 'いないよ。')
     .replace(/います[。]?$/, 'いるよ。')
+    .replace(/たいです[。]?$/, 'たいな！')
     .replace(/でしたか[？?。]?$/, 'だった？')
     .replace(/でした[。]?$/, 'だったよ。')
     .replace(/ですか[？?。]?$/, '？')
@@ -93,6 +108,7 @@ function adaptJapaneseToRegisters(
 
   // 2. Polite (同事・同學・初見面 丁寧語)
   let politeJp = clean;
+  if (!/[。！？?!]$/.test(politeJp)) politeJp += '。';
   if (occasion === 'workplace' && !/^お疲れ様/.test(politeJp)) {
     politeJp = `お疲れ様です。${politeJp}`;
   } else if (
@@ -109,8 +125,11 @@ function adaptJapaneseToRegisters(
     if (!/^すみません/.test(staffJp)) {
       staffJp = `すみません、${staffJp}`;
     }
-  } else if (!/^すみません/.test(staffJp)) {
-    staffJp = `すみません、${staffJp}`;
+  } else {
+    staffJp = staffJp
+      .replace(/んでいます[。]?$/, 'んでいるんです。')
+      .replace(/ています[。]?$/, 'ているんです。');
+    if (!/[。！？?!]$/.test(staffJp)) staffJp += '。';
   }
 
   // 4. Keigo (上司・客戶・長輩 商業敬語)
@@ -120,27 +139,34 @@ function adaptJapaneseToRegisters(
     .replace(/ていただけますか[？?。]?$/, 'ていただけますでしょうか。')
     .replace(/てもいいですか[？?。]?$/, 'てもよろしいでしょうか。')
     .replace(/てください[。]?$/, 'ていただけますでしょうか。')
+    .replace(/んでいます[。]?$/, 'んでおります。')
+    .replace(/ています[。]?$/, 'ております。')
+    .replace(/んでいました[。]?$/, 'んでおりました。')
+    .replace(/ていました[。]?$/, 'ておりました。')
     .replace(/ありますか[？?。]?$/, 'ございますでしょうか。')
     .replace(/ですか[？?。]?$/, 'でしょうか。')
     .replace(/お願いします[。]?$/, 'よろしくお願いいたします。')
     .replace(/ありがとうございます[。]?$/, '誠にありがとうございます。')
     .replace(/すみません[。]?$/, '大変申し訳ございません。');
 
-  let keigoPrefix = '恐れ入りますが、';
+  if (!/[。！？?!]$/.test(keigoCore)) keigoCore += '。';
+
+  let keigoPrefix = '';
   if (occasion === 'workplace') keigoPrefix = 'お忙しいところ恐縮ですが、';
   else if (occasion === 'apology_leave') keigoPrefix = '大変申し訳ございません。';
-  else if (occasion === 'casual') keigoPrefix = 'もしよろしければ、';
+  else if (isQuestion) keigoPrefix = '恐れ入りますが、';
 
-  const keigoJp = /^(恐れ入りますが|お忙しいところ|大変申し訳|誠)/.test(keigoCore)
-    ? keigoCore
-    : `${keigoPrefix}${keigoCore}`;
+  const keigoJp =
+    keigoPrefix && !/^(恐れ入りますが|お忙しいところ|大変申し訳|誠)/.test(keigoCore)
+      ? `${keigoPrefix}${keigoCore}`
+      : keigoCore;
 
   const occLabel = OCCASION_OPTIONS.find((o) => o.id === occasion)?.label ?? '日常';
   const etiquetteMap: Record<SpokenOccasion, string> = {
-    casual: '和朋友聊天省略「です／ます」會更親切；對初次見面的人則保持丁寧語最保險。',
+    casual: '和朋友聊天省略「です／ます」、用「〜てるよ」「〜だよ」最自然；對初次見面或不太熟的人則保持丁寧語。',
     restaurant: '在日本餐廳叫店員時說「すみません！」即可，表達請求時加「〜お願いします」非常自然。',
     travel: '向路人或站務員問路前先加「すみません」，結束時說「助かりました（幫大忙了）」最道地！',
-    workplace: '日本職場非常重視緩衝語（クッション言葉），例如「お忙しいところ恐縮ですが」能大幅柔化請求語氣。',
+    workplace: '日本職場非常重視緩衝語（クッション言葉），例如「お忙しいところ恐縮ですが」與謙讓語「〜ております」。',
     apology_leave: '對上司或客戶請假道歉時，用「大変申し訳ございません」與「〜てもよろしいでしょうか」最得體。',
     shopping: '逛街詢問店員以「すみません、こちら〜」開頭最自然，拒絕推銷微笑說「大丈夫です」即可。',
     messaging: '傳 LINE 給主管或前輩記得用「承知しました」取代「了解です」。',
@@ -154,7 +180,7 @@ function adaptJapaneseToRegisters(
       jpRuby: friendJp,
       jpPlain: friendJp,
       romaji: targetAudience === 'friend' ? baseRomaji : '',
-      toneNoteZh: '拿掉生硬的敬語與前綴，改用自然口語常體，適合熟人與家人。',
+      toneNoteZh: '轉為自然親切的常體口語（如「〜ています → 〜てるよ」），適合熟人與家人。',
     },
     polite: {
       audience: 'polite',
@@ -170,7 +196,7 @@ function adaptJapaneseToRegisters(
       jpRuby: staffJp,
       jpPlain: staffJp,
       romaji: baseRomaji,
-      toneNoteZh: '加上「すみません」禮貌開場，點餐、購物或臨櫃詢問最自然道地。',
+      toneNoteZh: '貼近日本日常互動的柔和禮貌語氣，對店員或服務人員自然不生硬。',
     },
     keigo: {
       audience: 'keigo',
@@ -178,7 +204,7 @@ function adaptJapaneseToRegisters(
       jpRuby: keigoJp,
       jpPlain: keigoJp,
       romaji: '',
-      toneNoteZh: `套用日本職場緩衝語「${keigoPrefix.replace(/[、。]$/, '')}」與委婉敬語結尾，禮貌周到。`,
+      toneNoteZh: '轉換為謙讓語／丁寧敬語表現（如「〜ております」「〜でしょうか」），對長輩與職場對象最得體。',
     },
   };
 
@@ -189,164 +215,116 @@ function adaptJapaneseToRegisters(
     primary: variants[targetAudience],
     comparisons: (['friend', 'polite', 'staff', 'keigo'] as SpokenAudience[]).map((a) => variants[a]),
     breakdown: [
-      { term: clean, reading: baseRomaji || '標準譯句', roleZh: '核心直譯日文（丁寧語基準句）' },
+      { term: clean, reading: baseRomaji || '標準譯句', roleZh: '核心即時翻譯日文（丁寧語基準句）' },
       {
-        term: keigoPrefix.replace(/[、。]$/, ''),
-        reading: '緩衝語（クッション言葉）',
-        roleZh: '對長輩或職場對象開場必用的禮貌緩衝表現',
+        term: `${friendJp} ⇄ ${keigoJp}`,
+        reading: '常體 ⇄ 敬語對照',
+        roleZh: '觀察句尾從口語常體升級成敬語的變化方式',
       },
     ],
-    etiquetteTipZh: `${etiquetteMap[occasion]}（若於設定填入免費 Gemini API Key，還能解鎖更細膩的漢字振假名與語境改寫！）`,
+    etiquetteTipZh: `${etiquetteMap[occasion]}（若想讓成語或長句更貼近日本人思考方式，點右上角即可填入免費 Gemini API Key 升級 AI 模式！）`,
     engineUsed: 'free_cloud',
   };
 }
 
-/** Smart offline fallback composer only used if completely offline and no match */
-function composeOfflinePoliteFallback(
-  inputZh: string,
-  occasion: SpokenOccasion,
-  targetAudience: SpokenAudience
-): SpokenTranslationResult {
-  const trimmed = inputZh.trim();
-  const isQuestion = /[嗎嘛呢？?請問怎麼哪裡幾點多少]/.test(trimmed);
-  const isApology = /[抱歉不好意思對不起打擾麻煩]/.test(trimmed);
-
-  let variants: Record<SpokenAudience, SpokenRegisterVariant>;
-  if (isApology) {
-    variants = {
-      friend: {
-        audience: 'friend',
-        label: '親密朋友・家人（常體）',
-        jpRuby: 'ごめんね、ちょっと相談[そうだん]なんだけど、いい？',
-        jpPlain: 'ごめんね、ちょっと相談なんだけど、いい？',
-        romaji: 'Gomen ne, chotto soudan nandakedo, ii?',
-        toneNoteZh: '朋友間先說「ごめんね」搭配「ちょっと〜だけど」緩和開場。',
-      },
-      polite: {
-        audience: 'polite',
-        label: '一般同事・陌生人（丁寧語）',
-        jpRuby: 'すみません、少[すこ]しよろしいでしょうか。お伝[つた]えしたいことがあるのですが。',
-        jpPlain: 'すみません、少しよろしいでしょうか。お伝えしたいことがあるのですが。',
-        romaji: 'Sumimasen, sukoshi yoroshii deshou ka.',
-        toneNoteZh: '萬用禮貌開場句，適合接續道歉或說明狀況。',
-      },
-      staff: {
-        audience: 'staff',
-        label: '店員・服務人員',
-        jpRuby: 'すみません、ちょっとお伺[うかが]いしたいことがあるのですが。',
-        jpPlain: 'すみません、ちょっとお伺いしたいことがあるのですが。',
-        romaji: 'Sumimasen, chotto oukagai shitai koto ga aru no desu ga.',
-        toneNoteZh: '「お伺いしたいことがあるのですが」比直接問更有禮貌。',
-      },
-      keigo: {
-        audience: 'keigo',
-        label: '上司・客戶・長輩（敬語）',
-        jpRuby: '大変[たいへん]恐縮[きょうしゅく]ですが、少々[しょうしょう]お時間[じかん]をいただけますでしょうか。',
-        jpPlain: '大変恐縮ですが、少々お時間をいただけますでしょうか。',
-        romaji: 'Taihen kyoushuku desu ga, shoushou ojikan wo itadakemasu deshou ka.',
-        toneNoteZh: '「大変恐縮ですが」是對長輩／客戶表示歉意與打擾的最高雅緩衝語。',
-      },
-    };
-  } else if (isQuestion) {
-    variants = {
-      friend: {
-        audience: 'friend',
-        label: '親密朋友・家人（常體）',
-        jpRuby: 'ねえ、ちょっと聞[き]いてもいい？これってどうしたらいいかな？',
-        jpPlain: 'ねえ、ちょっと聞いてもいい？これってどうしたらいいかな？',
-        romaji: 'Nee, chotto kiitemo ii?',
-        toneNoteZh: '「〜てもいい？」「〜かな？」是熟人詢問意見最自然的語尾。',
-      },
-      polite: {
-        audience: 'polite',
-        label: '一般同事・陌生人（丁寧語）',
-        jpRuby: 'すみません、ひとつお聞[き]きしてもいいですか。',
-        jpPlain: 'すみません、ひとつお聞きしてもいいですか。',
-        romaji: 'Sumimasen, hitotsu okiki shitemo ii desu ka.',
-        toneNoteZh: '柔和禮貌的詢問開場句。',
-      },
-      staff: {
-        audience: 'staff',
-        label: '店員・服務人員',
-        jpRuby: 'すみません、こちらについて教[おし]えていただけますか。',
-        jpPlain: 'すみません、こちらについて教えていただけますか。',
-        romaji: 'Sumimasen, kochira ni tsuite oshiete itadakemasu ka.',
-        toneNoteZh: '指著商品、地圖或手機畫面搭配這句，在全日本旅遊幾乎無敵！',
-      },
-      keigo: {
-        audience: 'keigo',
-        label: '上司・客戶・長輩（敬語）',
-        jpRuby: 'お忙[いそが]しいところ恐[おそ]れ入[い]りますが、ご教示[きょうじ]いただけますでしょうか。',
-        jpPlain: 'お忙しいところ恐れ入りますが、ご教示いただけますでしょうか。',
-        romaji: 'Oisogashii tokoro osoreirimasu ga, gokyouji itadakemasu deshou ka.',
-        toneNoteZh: '「ご教示（ごきょうじ）」為正式職場常用的「請指教／請告知」。',
-      },
-    };
-  } else {
-    variants = {
-      friend: {
-        audience: 'friend',
-        label: '親密朋友・家人（常體）',
-        jpRuby: 'そういえばさ、今日[きょう]こんなことがあったんだよ！',
-        jpPlain: 'そういえばさ、今日こんなことがあったんだよ！',
-        romaji: 'Souieba sa, kyou konna koto ga atta nda yo!',
-        toneNoteZh: '朋友聊日常最常見的起手式。',
-      },
-      polite: {
-        audience: 'polite',
-        label: '一般同事・初見面（丁寧語）',
-        jpRuby: 'なるほど、そういうことなんですね。とても参考[さんこう]になりました！',
-        jpPlain: 'なるほど、そういうことなんですね。とても参考になりました！',
-        romaji: 'Naruhodo, souiu koto nandesu ne.',
-        toneNoteZh: '搭話回應時善用「〜なんですね」能讓對方感到親切共鳴。',
-      },
-      staff: {
-        audience: 'staff',
-        label: '店員・服務人員',
-        jpRuby: 'わかりました、ありがとうございます。お願[ねが]いします。',
-        jpPlain: 'わかりました、ありがとうございます。お願いします。',
-        romaji: 'Wakarimashita, arigatou gozaimasu. Onegaishimasu.',
-        toneNoteZh: '簡短清晰又有禮貌的應對。',
-      },
-      keigo: {
-        audience: 'keigo',
-        label: '上司・客戶・長輩（敬語）',
-        jpRuby: 'ご説明[せつめい]ありがとうございます。大変[たいへん]勉強[べんきょう]になりました。',
-        jpPlain: 'ご説明ありがとうございます。大変勉強になりました。',
-        romaji: 'Gosetsumei arigatou gozaimasu. Taihen benkyou ni narimashita.',
-        toneNoteZh: '對長輩或前輩用「大変勉強になりました（受益良多）」最得體！',
-      },
-    };
+function parseGoogleSingleJson(data: unknown): { ja: string; romaji: string } | null {
+  if (!Array.isArray(data) || !Array.isArray(data[0])) return null;
+  let ja = '';
+  let romaji = '';
+  for (const seg of data[0] as unknown[][]) {
+    if (Array.isArray(seg)) {
+      if (typeof seg[0] === 'string') ja += seg[0];
+      if (seg[0] === null && typeof seg[2] === 'string') romaji += seg[2];
+    }
   }
-
-  return {
-    inputZh: trimmed,
-    occasion,
-    targetAudience,
-    primary: variants[targetAudience],
-    comparisons: (['friend', 'polite', 'staff', 'keigo'] as SpokenAudience[]).map((a) => variants[a]),
-    breakdown: [
-      { term: '恐れ入りますが', reading: 'おそれいりますが', roleZh: '不好意思打擾了（職場緩衝詞）' },
-    ],
-    etiquetteTipZh: '目前處於離線模式，已顯示通用禮貌語氣範例；連上網路後即可免費即時翻譯任意中文句子！',
-    engineUsed: 'offline_composer',
-  };
+  ja = ja.trim();
+  return ja ? { ja, romaji: romaji.trim() } : null;
 }
 
-async function callFreeCloudTranslator(
+/**
+ * Multi-provider free zh-TW -> ja translation cascade:
+ * 1. Direct browser fetch to Google dict-chrome-ex (CORS *, uses user's own IP!)
+ * 2. Direct browser fetch to clients5.google.com dict-chrome-ex (CORS *)
+ * 3. Direct browser fetch to MyMemory free API (CORS *, 5,000 chars/day per user IP)
+ * 4. Vercel serverless /api/translate fallback
+ */
+async function callFreeLiveTranslators(
   inputZh: string,
   occasion: SpokenOccasion,
   targetAudience: SpokenAudience
 ): Promise<SpokenTranslationResult | null> {
+  // 1. Direct browser: translate.googleapis.com dict-chrome-ex (CORS * + romaji)
+  try {
+    const res = await fetch(
+      `https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=zh-TW&tl=ja&dt=t&dt=rm&q=${encodeURIComponent(
+        inputZh
+      )}`
+    );
+    if (res.ok) {
+      const parsed = parseGoogleSingleJson(await res.json());
+      if (parsed) {
+        return adaptJapaneseToRegisters(parsed.ja, parsed.romaji, occasion, targetAudience, inputZh);
+      }
+    }
+  } catch {
+    // try next
+  }
+
+  // 2. Direct browser: clients5.google.com dict-chrome-ex (CORS *)
+  try {
+    const res = await fetch(
+      `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=zh-TW&tl=ja&q=${encodeURIComponent(
+        inputZh
+      )}`
+    );
+    if (res.ok) {
+      const data: unknown = await res.json();
+      let ja = '';
+      if (Array.isArray(data) && data.length > 0) {
+        if (typeof data[0] === 'string') ja = data[0].trim();
+        else if (Array.isArray(data[0]) && typeof data[0][0] === 'string') ja = String(data[0][0]).trim();
+      }
+      if (ja) {
+        return adaptJapaneseToRegisters(ja, '', occasion, targetAudience, inputZh);
+      }
+    }
+  } catch {
+    // try next
+  }
+
+  // 3. Direct browser: MyMemory free API (CORS *, per-device IP quota)
+  try {
+    const res = await fetch(
+      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(inputZh)}&langpair=zh-TW|ja`
+    );
+    if (res.ok) {
+      const data = (await res.json()) as {
+        responseStatus?: number;
+        responseData?: { translatedText?: string };
+      };
+      const ja = data?.responseData?.translatedText?.trim() ?? '';
+      if (data?.responseStatus === 200 && ja && !ja.includes('MYMEMORY WARNING')) {
+        return adaptJapaneseToRegisters(ja, '', occasion, targetAudience, inputZh);
+      }
+    }
+  } catch {
+    // try next
+  }
+
+  // 4. Same-origin Vercel /api/translate serverless fallback
   try {
     const res = await fetch(`/api/translate?q=${encodeURIComponent(inputZh)}`);
-    if (!res.ok) return null;
-    const data = (await res.json()) as { ja?: string; romaji?: string };
-    if (!data?.ja) return null;
-    return adaptJapaneseToRegisters(data.ja, data.romaji ?? '', occasion, targetAudience, inputZh);
+    if (res.ok) {
+      const data = (await res.json()) as { ja?: string; romaji?: string };
+      if (data?.ja) {
+        return adaptJapaneseToRegisters(data.ja, data.romaji ?? '', occasion, targetAudience, inputZh);
+      }
+    }
   } catch {
-    return null;
+    // all exhausted
   }
+
+  return null;
 }
 
 async function callGeminiTranslator(
@@ -361,7 +339,7 @@ async function callGeminiTranslator(
 
   const systemPrompt = `你是一位精通台灣繁體中文與日本職場／日常文化禮儀的資深日語教師。
 使用者會輸入一句想說的繁體中文，並指定【場合】與【說話對象】。
-請產出最自然、地道、完全符合日本真實語境的日語說法，並提供 4 種對象語氣（friend常體、polite丁寧語、staff對店員、keigo敬語）的對照版本。
+請產出最自然、地道、完全符合日本真實語境的日語說法（遇到中文成語或台灣口語請意譯成道地日語慣用句，切勿死板直譯），並提供 4 種對象語氣（friend常體、polite丁寧語、staff對店員、keigo敬語）的對照版本。
 
 重要格式要求：
 - 必須回傳嚴格合法的 JSON，不可有多餘 markdown 或文字。
@@ -461,7 +439,7 @@ export async function translateDailySpoken(params: {
   occasion: SpokenOccasion;
   targetAudience: SpokenAudience;
   geminiApiKey?: string;
-}): Promise<{ result: SpokenTranslationResult; warningZh?: string }> {
+}): Promise<{ result: SpokenTranslationResult | null; warningZh?: string }> {
   const { inputZh, occasion, targetAudience, geminiApiKey } = params;
 
   // 1. Optional Gemini AI mode (if user supplied their free Gemini API key)
@@ -472,15 +450,28 @@ export async function translateDailySpoken(params: {
     } catch (err) {
       const msg = err instanceof Error ? err.message : '連線失敗';
       const fallback = await runZeroSetupTranslation(inputZh, occasion, targetAudience);
+      if (fallback) {
+        return {
+          result: fallback,
+          warningZh: `Gemini API 呼叫失敗（${msg}），已自動切換為免費即時翻譯引擎。`,
+        };
+      }
       return {
-        result: fallback,
-        warningZh: `Gemini API 呼叫失敗（${msg}），已自動切換為內建免費即時翻譯引擎。`,
+        result: null,
+        warningZh: `Gemini API 呼叫失敗（${msg}），且目前無法連線至免費翻譯服務，請確認網路連線。`,
       };
     }
   }
 
-  // 2. Zero-setup free engine: curated native scenarios -> live free /api/translate + 4-register adapter -> offline fallback
+  // 2. Zero-setup free translation
   const result = await runZeroSetupTranslation(inputZh, occasion, targetAudience);
+  if (!result) {
+    return {
+      result: null,
+      warningZh:
+        '目前無法連線免費翻譯服務（可能處於離線或短時間請求過多）。請檢查網路後重試，或點上方填入免費的 Google Gemini API Key 即可穩定翻譯任意句子！',
+    };
+  }
   return { result };
 }
 
@@ -488,8 +479,8 @@ async function runZeroSetupTranslation(
   inputZh: string,
   occasion: SpokenOccasion,
   targetAudience: SpokenAudience
-): Promise<SpokenTranslationResult> {
-  // Check high-confidence curated native scenario match first
+): Promise<SpokenTranslationResult | null> {
+  // 1. High-confidence curated native scenario / idiom match (e.g. 恭敬不如從命 -> お言葉に甘えて)
   let bestEntry = OFFLINE_PHRASE_ENTRIES[0];
   let bestScore = 0;
 
@@ -517,9 +508,6 @@ async function runZeroSetupTranslation(
     };
   }
 
-  // Translate ANY arbitrary Traditional Chinese sentence via free /api/translate + 4-register conversion!
-  const freeCloud = await callFreeCloudTranslator(inputZh, occasion, targetAudience);
-  if (freeCloud) return freeCloud;
-
-  return composeOfflinePoliteFallback(inputZh, occasion, targetAudience);
+  // 2. Real multi-provider live translation (direct browser CORS + /api/translate fallback)
+  return await callFreeLiveTranslators(inputZh, occasion, targetAudience);
 }

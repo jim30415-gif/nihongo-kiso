@@ -77,7 +77,9 @@ export const DailySpokenView: React.FC = () => {
         targetAudience: audOverride ?? audience,
         geminiApiKey: state.settings.geminiApiKey,
       });
-      setResult(res);
+      if (res) {
+        setResult(res);
+      }
       if (warningZh) setWarning(warningZh);
     } finally {
       setLoading(false);

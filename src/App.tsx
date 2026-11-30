@@ -112,7 +112,7 @@ const AppContent: React.FC = () => {
               </div>
               <div className="brand-sub" style={{ fontSize: 10.5 }}>
                 目標 {state.settings.targetLevel}
-                {isLocked ? ` · 補強 ${state.foundationLock.lockedLevel}` : ''}
+                {isLocked ? ` · 補強 ${state.foundationLock.lockedLevel}` : ''} · v1.4
               </div>
             </div>
           </div>
